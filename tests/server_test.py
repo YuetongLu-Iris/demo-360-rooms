@@ -1,6 +1,7 @@
 import json
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -8,6 +9,49 @@ from server import DreamHomeServer
 
 
 class SyncServerTests(unittest.TestCase):
+    def test_room_lookups_do_not_allocate_and_only_idle_rooms_are_evicted(self):
+        with patch("server.MAX_ROOMS", 3), DreamHomeServer(("127.0.0.1", 0)) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}/api"
+            empty = {"state": None, "pose": None, "seq": 0}
+
+            def get(name):
+                with urlopen(f"{base}/state?room={name}", timeout=3) as response:
+                    return json.load(response)
+
+            def post(name):
+                request = Request(f"{base}/state?room={name}", data=json.dumps({
+                    "type": "state", "payload": {"version": 1, "state": {"room": name}}, "clientId": "panel",
+                }).encode(), headers={"Content-Type": "application/json"})
+                with urlopen(request, timeout=3) as response:
+                    return json.load(response)
+
+            try:
+                for index in range(8):
+                    self.assertEqual(get(f"missing-{index}"), empty)
+                self.assertEqual(server.rooms, {})
+                with server.use_room("empty"):
+                    self.assertEqual(len(server.rooms), 1)
+                self.assertEqual(server.rooms, {})
+                with urlopen(f"{base}/events?room=active", timeout=3) as subscriber:
+                    self.assertTrue(subscriber.readline().startswith(b"data: "))
+                    for name in ("old", "new", "latest"):
+                        post(name)
+                        self.assertLessEqual(len(server.rooms), 3)
+                    self.assertEqual(set(server.rooms), {"active", "new", "latest"})
+                    self.assertEqual(get("old"), empty)
+                    self.assertEqual(get("new")["state"]["state"]["room"], "new")
+                    with server.use_room("new"), server.use_room("latest"):
+                        with self.assertRaises(HTTPError) as busy:
+                            post("overflow")
+                        self.assertEqual(busy.exception.code, 503)
+                        busy.exception.close()
+                    self.assertEqual(len(server.rooms), 3)
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_post_requires_json_and_matching_origin_when_present(self):
         with DreamHomeServer(("127.0.0.1", 0)) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

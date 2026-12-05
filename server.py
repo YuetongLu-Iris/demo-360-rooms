@@ -4,6 +4,7 @@ import json
 import re
 import socket
 import time
+from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,6 +14,8 @@ from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 POSE_TTL = 0.9
+MAX_ROOMS = 64
+EMPTY_SNAPSHOT = {"state": None, "pose": None, "seq": 0}
 ROOM_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 SURFACES = ("index.html", "wall.html", "panel.html", "pool-left.html", "pool-right.html")
 
@@ -25,6 +28,7 @@ class Room:
         self.pose_at = 0
         self.pose_revisions = {}
         self.seq = 0
+        self.users = 0
 
     def snapshot(self):
         age = time.monotonic() - self.pose_at
@@ -57,11 +61,35 @@ class DreamHomeServer(ThreadingHTTPServer):
         self.rooms = {}
         self.rooms_lock = Lock()
 
-    def room(self, name):
+    def snapshot(self, name):
         with self.rooms_lock:
-            if name not in self.rooms:
-                self.rooms[name] = Room()
-            return self.rooms[name]
+            room = self.rooms.get(name)
+            if not room:
+                return EMPTY_SNAPSHOT
+            with room.condition:
+                return room.snapshot()
+
+    @contextmanager
+    def use_room(self, name):
+        with self.rooms_lock:
+            room = self.rooms.get(name)
+            if room is None:
+                if len(self.rooms) >= MAX_ROOMS:
+                    oldest_idle = next((key for key, value in self.rooms.items() if not value.users), None)
+                    if oldest_idle is not None:
+                        del self.rooms[oldest_idle]
+                if len(self.rooms) < MAX_ROOMS:
+                    room = self.rooms[name] = Room()
+            if room is not None:
+                room.users += 1
+        try:
+            yield room
+        finally:
+            if room is not None:
+                with self.rooms_lock:
+                    room.users -= 1
+                    if not room.users and room.state is None and room.snapshot()["pose"] is None:
+                        del self.rooms[name]
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -92,11 +120,11 @@ class Handler(SimpleHTTPRequestHandler):
         url = urlsplit(self.path)
         return url.path, parse_qs(url.query).get("room", ["default"])[0]
 
-    def api_room(self, name):
-        if ROOM_ID.fullmatch(name):
-            return self.server.room(name)
-        self.send_error(HTTPStatus.BAD_REQUEST, "Invalid room ID")
-        return None
+    def valid_room(self, name):
+        if not ROOM_ID.fullmatch(name):
+            self.send_error(HTTPStatus.BAD_REQUEST, "Invalid room ID")
+            return False
+        return True
 
     def json_response(self, value):
         data = json.dumps(value, separators=(",", ":")).encode()
@@ -111,15 +139,16 @@ class Handler(SimpleHTTPRequestHandler):
         path, name = self.route()
         if path not in ("/api/state", "/api/events"):
             return super().do_GET()
-        room = self.api_room(name)
-        if room is None:
+        if not self.valid_room(name):
             return
         if path == "/api/state":
-            with room.condition:
-                snapshot = room.snapshot()
-            self.json_response(snapshot)
+            self.json_response(self.server.snapshot(name))
         else:
-            self.stream(room)
+            with self.server.use_room(name) as room:
+                if room is None:
+                    self.send_error(HTTPStatus.SERVICE_UNAVAILABLE, "All sync rooms are busy")
+                else:
+                    self.stream(room)
 
     def do_POST(self):
         path, name = self.route()
@@ -161,9 +190,12 @@ class Handler(SimpleHTTPRequestHandler):
         except (KeyError, TypeError, ValueError):
             self.send_error(HTTPStatus.BAD_REQUEST, "Invalid sync payload")
             return
-        room = self.api_room(name)
-        if room is not None:
-            self.json_response(room.update(kind, payload, client_id))
+        if self.valid_room(name):
+            with self.server.use_room(name) as room:
+                if room is None:
+                    self.send_error(HTTPStatus.SERVICE_UNAVAILABLE, "All sync rooms are busy")
+                else:
+                    self.json_response(room.update(kind, payload, client_id))
 
     def stream(self, room):
         self.send_response(HTTPStatus.OK)
