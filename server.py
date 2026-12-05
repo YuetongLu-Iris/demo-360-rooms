@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import socket
+import time
+from http import HTTPStatus
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Condition, Lock
+from urllib.parse import parse_qs, urlsplit
+
+
+ROOT = Path(__file__).resolve().parent
+POSE_TTL = 0.9
+ROOM_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+SURFACES = ("index.html", "wall.html", "panel.html", "pool-left.html", "pool-right.html")
+
+
+class Room:
+    def __init__(self):
+        self.condition = Condition()
+        self.state = None
+        self.pose = None
+        self.pose_at = 0
+        self.pose_revisions = {}
+        self.seq = 0
+
+    def snapshot(self):
+        age = time.monotonic() - self.pose_at
+        pose = {**self.pose, "ageMs": int(age * 1000)} if self.pose and age < POSE_TTL else None
+        return {"state": self.state, "pose": pose, "seq": self.seq}
+
+    def update(self, kind, payload, client_id):
+        with self.condition:
+            if kind == "state":
+                if not self.state or (payload["version"], client_id) > (self.state["version"], self.state["origin"]):
+                    self.state = {**payload, "origin": client_id}
+                    self.seq += 1
+                    self.condition.notify_all()
+            else:
+                revision = payload["revision"]
+                if revision > self.pose_revisions.get(client_id, 0):
+                    self.pose_revisions[client_id] = revision
+                    snapshot = self.snapshot()
+                    if not (payload.get("preview") and snapshot["pose"] and not snapshot["pose"].get("preview")):
+                        self.pose = {**payload, "origin": client_id}
+                        self.pose_at = time.monotonic()
+                        self.seq += 1
+                        self.condition.notify_all()
+            return self.snapshot()
+
+
+class DreamHomeServer(ThreadingHTTPServer):
+    def __init__(self, address):
+        super().__init__(address, Handler)
+        self.rooms = {}
+        self.rooms_lock = Lock()
+
+    def room(self, name):
+        with self.rooms_lock:
+            if name not in self.rooms:
+                self.rooms[name] = Room()
+            return self.rooms[name]
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def end_headers(self):
+        self.send_header("X-Dream-Home-Sync", "sse")
+        super().end_headers()
+
+    def log_request(self, code="-", size="-"):
+        if self.command == "POST" and str(code) == "200" and urlsplit(self.path).path == "/api/state":
+            return
+        super().log_request(code, size)
+
+    def send_head(self):
+        relative = Path(self.translate_path(self.path)).resolve()
+        if not relative.is_relative_to(ROOT) or any(part.startswith(".") for part in relative.relative_to(ROOT).parts):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return None
+        return super().send_head()
+
+    def list_directory(self, path):
+        self.send_error(HTTPStatus.NOT_FOUND)
+        return None
+
+    def route(self):
+        url = urlsplit(self.path)
+        return url.path, parse_qs(url.query).get("room", ["default"])[0]
+
+    def api_room(self, name):
+        if ROOM_ID.fullmatch(name):
+            return self.server.room(name)
+        self.send_error(HTTPStatus.BAD_REQUEST, "Invalid room ID")
+        return None
+
+    def json_response(self, value):
+        data = json.dumps(value, separators=(",", ":")).encode()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path, name = self.route()
+        if path not in ("/api/state", "/api/events"):
+            return super().do_GET()
+        room = self.api_room(name)
+        if room is None:
+            return
+        if path == "/api/state":
+            with room.condition:
+                snapshot = room.snapshot()
+            self.json_response(snapshot)
+        else:
+            self.stream(room)
+
+    def do_POST(self):
+        path, name = self.route()
+        if path != "/api/state":
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 32_768:
+                raise ValueError()
+            request = json.loads(self.rfile.read(length), parse_constant=lambda _: None)
+            kind, payload, client_id = request["type"], request["payload"], request["clientId"]
+            if not isinstance(client_id, str) or not ROOM_ID.fullmatch(client_id) or not isinstance(payload, dict):
+                raise ValueError()
+            if kind == "state":
+                if type(payload["version"]) is not int or payload["version"] < 0 or not isinstance(payload["state"], dict):
+                    raise ValueError()
+            elif kind == "pose":
+                if type(payload["revision"]) is not int or payload["revision"] < 1:
+                    raise ValueError()
+                if not all(type(payload[key]) in (int, float) for key in ("x", "z", "yaw")):
+                    raise ValueError()
+                if not all(isinstance(payload[key], str) for key in ("house", "room", "inputKey")):
+                    raise ValueError()
+            else:
+                raise ValueError()
+        except (KeyError, TypeError, ValueError):
+            self.send_error(HTTPStatus.BAD_REQUEST, "Invalid sync payload")
+            return
+        room = self.api_room(name)
+        if room is not None:
+            self.json_response(room.update(kind, payload, client_id))
+
+    def stream(self, room):
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache, no-transform")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        sequence = -1
+        try:
+            while True:
+                with room.condition:
+                    changed = room.condition.wait_for(lambda: room.seq != sequence, timeout=15)
+                    if changed:
+                        snapshot = room.snapshot()
+                        sequence = snapshot["seq"]
+                message = f"data: {json.dumps(snapshot, separators=(',', ':'))}\n\n" if changed else ": ping\n\n"
+                self.wfile.write(message.encode())
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+def lan_ip():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("192.0.2.1", 80))
+            return sock.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Serve Dream Home and synchronize displays on your LAN.")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", default=8000, type=int)
+    args = parser.parse_args()
+    with DreamHomeServer((args.host, args.port)) as server:
+        port = server.server_port
+        print(f"Local preview: http://localhost:{port}/", flush=True)
+        print("LAN surfaces (open the same room on each computer):", flush=True)
+        for page in SURFACES:
+            print(f"  http://{lan_ip() if args.host == '0.0.0.0' else args.host}:{port}/{page}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

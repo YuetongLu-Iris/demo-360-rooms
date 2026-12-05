@@ -107,7 +107,7 @@ subscribe(next => {
 subscribeCamera(next => {
   camera = next;
   clearTimeout(cameraExpiry);
-  cameraExpiry = setTimeout(schedule, CAMERA_POSE_TTL_MS);
+  cameraExpiry = setTimeout(schedule, Math.ceil(Math.max(0, CAMERA_POSE_TTL_MS - (performance.now() - next.received))));
   schedule();
 });
 new ResizeObserver(schedule).observe(canvas);

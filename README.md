@@ -3,7 +3,7 @@ Dream Home is a four-display experience for NODE Hackathon Track 3. Choose a hou
 
 ## Run on one laptop
 
-Run `python3 -m http.server 8000` in this directory and open [the venue preview](http://localhost:8000/). No install, build, or API key is needed. The touch experience also works with no internet access. Use the preview links to open each surface in its own browser window. Keep all four windows on the same origin and in the same browser profile for synchronization.
+Run `python3 server.py` in this directory and open [the venue preview](http://localhost:8000/). No install, build, internet connection, or API key is needed for touch. Use the preview links to open each surface in its own browser window.
 
 | Page | Venue surface |
 | --- | --- |
@@ -12,7 +12,13 @@ Run `python3 -m http.server 8000` in this directory and open [the venue preview]
 | `pool-left.html` | 1600 × 1600, square taste board |
 | `pool-right.html` | 1600 × 1600, square floor plan |
 
-The wall needs hardware-accelerated WebGL 2. The panel works by touch or mouse; **Tap to Speak** requires browser speech support and mic permission on localhost or HTTPS. Your browser may use an online speech service, so offline operation and permission failures fall back to touch. Test microphone and the native wall resolution at the venue. Webcam gestures are not part of this version.
+## Run on multiple computers
+
+Start `python3 server.py` on one computer only. Connect all computers to the same trusted LAN and open the printed LAN URL for each display. If clients cannot connect, allow TCP port 8000 in the server computer's firewall and check that the network permits connections between devices. The pages can be opened at different times: the server holds the current session in memory until it exits. Add the same `?room=demo` query to the preview or display URLs to use a separate session.
+
+For static hosting (including `python3 -m http.server 8000`), synchronization falls back to tabs or windows on the same origin and browser profile. Static hosting alone does not synchronize separate computers.
+
+The wall needs hardware-accelerated WebGL 2. The panel works by touch or mouse; **Tap to Speak** requires browser speech support and mic permission on localhost or HTTPS. Use localhost for the panel on the server computer, or HTTPS for voice on a remote panel. Your browser may use an online speech service, so offline operation and permission failures fall back to touch. Test the microphone and the native wall resolution at the venue. Webcam gestures are not part of this version.
 
 ## Artwork
 

@@ -10,19 +10,20 @@
   <header class="preview-bar">
     <div><p class="eyebrow">Dream Home Studio</p><strong>Venue Preview</strong></div>
     <nav aria-label="Open standalone displays">
-      <a href="./wall.html" target="_blank" rel="noopener">Wall ↗</a>
-      <a href="./panel.html" target="_blank" rel="noopener">Control Panel ↗</a>
-      <a href="./pool-left.html" target="_blank" rel="noopener">Taste Board ↗</a>
-      <a href="./pool-right.html" target="_blank" rel="noopener">Floor Plan ↗</a>
+      <a href="./wall.html" data-surface="./wall.html" target="_blank" rel="noopener">Wall ↗</a>
+      <a href="./panel.html" data-surface="./panel.html" target="_blank" rel="noopener">Control Panel ↗</a>
+      <a href="./pool-left.html" data-surface="./pool-left.html" target="_blank" rel="noopener">Taste Board ↗</a>
+      <a href="./pool-right.html" data-surface="./pool-right.html" target="_blank" rel="noopener">Floor Plan ↗</a>
     </nav>
   </header>
   <main class="venue">
-    <iframe class="preview-wall" title="Projector wall preview" src="./wall.html"></iframe>
+    <iframe class="preview-wall" title="Projector wall preview" data-surface="./wall.html"></iframe>
     <div class="preview-tables">
-      <iframe title="Taste board preview" src="./pool-left.html"></iframe>
-      <iframe class="preview-panel" title="Touch control preview" src="./panel.html" allow="microphone"></iframe>
-      <iframe title="Floor plan preview" src="./pool-right.html"></iframe>
+      <iframe title="Taste board preview" data-surface="./pool-left.html"></iframe>
+      <iframe class="preview-panel" title="Touch control preview" data-surface="./panel.html" allow="microphone"></iframe>
+      <iframe title="Floor plan preview" data-surface="./pool-right.html"></iframe>
     </div>
   </main>
+  <script type="module" src="./js/preview.js"></script>
 </body>
 </html>
