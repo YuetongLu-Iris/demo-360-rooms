@@ -20,7 +20,7 @@ export function matchTranscript(transcript) {
       for (let i = 0; i <= spoken.length - tokens.length; i++) {
         const heard = spoken.slice(i, i + tokens.length).join(' ');
         const expected = tokens.join(' ');
-        const rank = heard === expected ? 100 + expected.length : expected.length >= 5 && distance(heard, expected) === 1 ? expected.length : 0;
+        const rank = heard === expected ? 100 + expected.length : expected.length > 5 && distance(heard, expected) === 1 ? expected.length : 0;
         if (rank > score) {
           score = rank;
           selections[p.key] = o.id;
