@@ -1,13 +1,14 @@
 import { houses, option, roomBounds, rooms } from './prompts.js';
 import { layout, roomCenter } from './layout.js';
-import { cameraInputKey } from './state.js';
-import { CAMERA_POSE_TTL_MS, subscribe, subscribeCamera } from './sync.js';
+import { cameraInputKey, cameraYaw } from './state.js';
+import { CAMERA_POSE_TTL_MS, sessionNow, subscribe, subscribeCamera } from './sync.js';
 
 const canvas = document.getElementById('plan');
 const ctx = canvas.getContext('2d');
 let state;
 let camera;
 let cameraExpiry;
+let fallbackTick;
 let queued = false;
 function schedule() {
   if (queued) return;
@@ -83,7 +84,9 @@ function draw() {
   line(-width / 2, -depth / 2, width / 2, -depth / 2, '#649aaa', .16);
   const live = camera?.house === house && camera.room === state.room
     && camera.inputKey === cameraInputKey(state) && performance.now() - camera.received < CAMERA_POSE_TTL_MS;
-  const pose = live ? camera : { x: roomCenter(house, state.room), z: 0, yaw: state.yaw };
+  clearTimeout(fallbackTick);
+  if (!live && state.autoPan) fallbackTick = setTimeout(schedule, 115);
+  const pose = live ? camera : { x: roomCenter(house, state.room), z: 0, yaw: cameraYaw(state, sessionNow()) };
   const angle = -pose.yaw - Math.PI / 2;
   const px = X(pose.x);
   const pz = Z(pose.z);

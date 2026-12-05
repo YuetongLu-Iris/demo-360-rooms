@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { assetURL, manifest } from './assets.js';
 import { houses, option, roomBounds, rooms } from './prompts.js';
 import { layout, roomCenter } from './layout.js';
-import { publishCamera, subscribe } from './sync.js';
+import { publishCamera, sessionNow, subscribe } from './sync.js';
 import { cameraYaw } from './state.js';
 
 const canvas = document.getElementById('wall');
@@ -389,7 +389,7 @@ function draw(time) {
     else m[key].color.lerp(value, fade);
   }
   const h = houses[shownHouse];
-  const turn = cameraYaw(current);
+  const turn = cameraYaw(current, sessionNow());
   const x = roomCenter(shownHouse, current.room);
   const tx = x + Math.sin(turn) * .37;
   const tz = h.depth * (current.room === 'living' ? .25 : .16) + Math.cos(turn) * .43;

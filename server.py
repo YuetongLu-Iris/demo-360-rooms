@@ -60,6 +60,10 @@ class DreamHomeServer(ThreadingHTTPServer):
         super().__init__(address, Handler)
         self.rooms = {}
         self.rooms_lock = Lock()
+        self.clock_epoch_ms = (time.time_ns() - time.monotonic_ns()) / 1_000_000
+
+    def clock_ms(self):
+        return round(self.clock_epoch_ms + time.monotonic_ns() / 1_000_000)
 
     def snapshot(self, name):
         with self.rooms_lock:
@@ -132,6 +136,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Dream-Home-Time", str(self.server.clock_ms()))
         self.end_headers()
         self.wfile.write(data)
 

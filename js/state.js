@@ -2,7 +2,7 @@ import { option, prompts, rooms } from './prompts.js';
 export function initialState(now = Date.now()) {
   return { phase: 'attract', step: 0, selections: Object.fromEntries(prompts.map(p => [p.key, p.options[0].id])), room: 'living', autoPan: true, yaw: 0, pitch: 0, panStart: now };
 }
-export function cameraYaw(state, now = Date.now()) {
+export function cameraYaw(state, now) {
   return state.yaw + (state.autoPan ? Math.max(0, now - state.panStart) * .000055 : 0);
 }
 export function cameraInputKey({ room, yaw, pitch, autoPan, panStart }) {

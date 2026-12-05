@@ -18,6 +18,7 @@ class SyncServerTests(unittest.TestCase):
 
             def get(name):
                 with urlopen(f"{base}/state?room={name}", timeout=3) as response:
+                    self.assertLess(abs(int(response.headers["X-Dream-Home-Time"]) - server.clock_ms()), 1000)
                     return json.load(response)
 
             def post(name):

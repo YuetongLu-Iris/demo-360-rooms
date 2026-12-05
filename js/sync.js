@@ -1,7 +1,10 @@
+import { createSessionClock, serverClockOffset } from './clock.js';
 import { room } from './room.js';
 import { cameraInputKey, initialState, reduce } from './state.js';
 
 export const CAMERA_POSE_TTL_MS = 900;
+const clock = createSessionClock();
+export const sessionNow = clock.now;
 
 const key = room === 'default' ? 'dream-home-v1' : `dream-home-v1:${room}`;
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(key) : null;
@@ -29,7 +32,7 @@ function save(next) {
 }
 let snapshot = read();
 if (!snapshot) {
-  snapshot = { version: 0, origin, state: initialState() };
+  snapshot = { version: 0, origin, state: initialState(sessionNow()) };
   save(snapshot);
 }
 let camera = null;
@@ -49,6 +52,15 @@ function acceptCamera(next) {
   camera = { ...next, received: now - age };
   for (const listener of cameraListeners) listener(camera);
 }
+function useServerClock(offset) {
+  clock.setOffset(offset);
+  if (!snapshot.serverClock) accept({
+    ...snapshot, serverClock: true, state: { ...snapshot.state, panStart: snapshot.state.panStart + offset },
+  }, true);
+}
+function shareServerClock() {
+  if (previewRelay && clock.offset !== null) channel?.postMessage({ kind: 'server-clock', offset: clock.offset });
+}
 channel?.addEventListener('message', ({ data }) => {
   if (data?.kind === 'state') {
     accept(data.snapshot);
@@ -59,8 +71,15 @@ channel?.addEventListener('message', ({ data }) => {
   } else if (data?.kind === 'camera') {
     acceptCamera(data.camera);
     if (previewRelay && data.relay) sendPose(data.camera);
-  } else if (data?.kind === 'server-state') accept(data.snapshot, embedded && data.authoritative);
+  } else if (data?.kind === 'server-state') {
+    accept(data.snapshot, embedded && data.authoritative);
+  } else if (data?.kind === 'clock-request') {
+    shareServerClock();
+  } else if (data?.kind === 'server-clock' && embedded) {
+    useServerClock(data.offset);
+  }
 });
+if (embedded) channel?.postMessage({ kind: 'clock-request' });
 window.addEventListener('storage', event => { if (event.key === key) accept(read()); });
 export function enablePreviewRelay() {
   previewRelay = true;
@@ -77,8 +96,8 @@ export function subscribeCamera(listener) {
 }
 export function dispatch(action) {
   accept(read());
-  const now = Date.now();
-  const next = { version: snapshot.version + 1, origin, state: reduce(snapshot.state, action, now) };
+  const now = clock.localNow();
+  const next = { ...snapshot, version: snapshot.version + 1, origin, state: reduce(snapshot.state, action, sessionNow(now)) };
   channel?.postMessage({ kind: 'state', snapshot: next, relay: embedded ? { action, now } : null });
   accept(next);
   if (network) sendState(next);
@@ -102,7 +121,8 @@ function post(type, payload) {
   });
 }
 function ingest(remote, authoritative = false) {
-  if (accept(remote.state, authoritative) && previewRelay) channel?.postMessage({ kind: 'server-state', snapshot: remote.state, authoritative });
+  const next = remote.state && clock.offset !== null ? { ...remote.state, serverClock: true } : remote.state;
+  if (accept(next, authoritative) && previewRelay) channel?.postMessage({ kind: 'server-state', snapshot: next, authoritative });
   if (remote.pose) {
     acceptCamera(remote.pose);
     if (previewRelay) channel?.postMessage({ kind: 'camera', camera: remote.pose });
@@ -121,8 +141,15 @@ async function connect() {
   try {
     const capability = await fetch(new URL('../assets/manifest.json', import.meta.url), { method: 'HEAD', cache: 'no-store' });
     if (capability.headers.get('X-Dream-Home-Sync') !== 'sse') return;
+    const sentAt = clock.localNow();
     const response = await fetch(stateURL, { cache: 'no-store' });
+    const receivedAt = clock.localNow();
     if (!response.ok) return;
+    const time = response.headers.get('X-Dream-Home-Time');
+    if (time !== null && Number.isFinite(Number(time))) {
+      useServerClock(serverClockOffset(Number(time), sentAt, receivedAt));
+      shareServerClock();
+    }
     let remote = await response.json();
     let included = 0;
     if (!remote.state) {
@@ -136,8 +163,8 @@ async function connect() {
     ingest(remote, true);
     const actions = queuedActions.slice(included);
     if (actions.length) {
-      const state = actions.reduce((state, { action, now }) => reduce(state, action, now), snapshot.state);
-      const next = { version: snapshot.version + actions.length, origin, state };
+      const state = actions.reduce((state, { action, now }) => reduce(state, action, sessionNow(now)), snapshot.state);
+      const next = { ...snapshot, version: snapshot.version + actions.length, origin, state };
       channel?.postMessage({ kind: 'state', snapshot: next });
       accept(next);
       sendState(next);
