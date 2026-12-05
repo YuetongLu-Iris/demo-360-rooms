@@ -20,6 +20,12 @@ For static hosting (including `python3 -m http.server 8000`), synchronization fa
 
 The wall needs hardware-accelerated WebGL 2. The panel works by touch or mouse; **Tap to Speak** requires browser speech support and mic permission on localhost or HTTPS. Use localhost for the panel on the server computer, or HTTPS for voice on a remote panel. Your browser may use an online speech service, so offline operation and permission failures fall back to touch. Test the microphone and the native wall resolution at the venue. Webcam gestures are not part of this version.
 
+## AI soundtrack
+
+Use **Start Music** on the panel at any stage. The wall (or the wall in the venue preview) plays the soundtrack; if the browser blocks autoplay, click **Enable Sound** on that display once. **Regenerate Music** makes a new soundtrack for the current house, city, and tone, without turning playback on if it is stopped. Resetting the experience turns music off. If using the preview alongside the real wall, enable sound only on the display connected to the speakers.
+
+Music is generated locally with a small neural network trained on original melodies and played with Web Audio synthesis. It needs no keys, downloads, or internet access. Run `python3 train_music.py` only if you want to retrain the bundled model.
+
 ## Artwork
 
 `assets/manifest.json` maps prompt IDs to paths relative to `assets/`. Set a `refs` entry for the corresponding taste-board image or a `skyboxes` city entry for a 2:1 equirectangular JPEG or PNG. Leave entries null to use the procedural look. The `models` entries reserve paths for future GLB integration; this prototype does not load models.

@@ -63,6 +63,9 @@ $('reset').onclick = () => {
   dispatch({ type: 'reset' });
 };
 $('pan').onclick = () => dispatch({ type: 'pan' });
+const musicSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+$('music-toggle').onclick = () => dispatch(state.music?.playing ? { type: 'music-stop' } : { type: 'music-play', seed: musicSeed() });
+$('music-regenerate').onclick = () => dispatch({ type: 'music-regenerate', seed: musicSeed() });
 
 const unavailable = () => {
   $('voice').disabled = true;
@@ -114,4 +117,5 @@ subscribe(next => {
   $('build').textContent = revealed ? 'Generate New' : 'Build My Room';
   $('pan').textContent = `Auto-Pan: ${state.autoPan ? 'On' : 'Off'}`;
   $('pan').setAttribute('aria-pressed', String(state.autoPan));
+  $('music-toggle').textContent = state.music?.playing ? 'Stop Music' : 'Start Music';
 });
