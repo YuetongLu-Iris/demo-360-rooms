@@ -1,4 +1,6 @@
-import { initialState, reduce } from './state.js';
+import { cameraInputKey, initialState, reduce } from './state.js';
+
+export const CAMERA_POSE_TTL_MS = 900;
 
 const key = 'dream-home-v1';
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(key) : null;
@@ -20,7 +22,7 @@ function accept(next) {
   for (const listener of listeners) listener(snapshot.state);
 }
 function acceptCamera(next) {
-  if (next.preview && camera && !camera.preview && performance.now() - camera.received < 900) return;
+  if (next.preview && camera && !camera.preview && performance.now() - camera.received < CAMERA_POSE_TTL_MS) return;
   camera = { ...next, received: performance.now() };
   for (const listener of cameraListeners) listener(camera);
 }
@@ -47,5 +49,5 @@ export function dispatch(action) {
   accept(next);
 }
 export function publishCamera(camera) {
-  channel?.postMessage({ kind: 'camera', camera });
+  channel?.postMessage({ kind: 'camera', camera: { ...camera, inputKey: cameraInputKey(snapshot.state) } });
 }

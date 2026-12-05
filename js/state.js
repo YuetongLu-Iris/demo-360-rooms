@@ -5,6 +5,9 @@ export function initialState(now = Date.now()) {
 export function cameraYaw(state, now = Date.now()) {
   return state.yaw + (state.autoPan ? Math.max(0, now - state.panStart) * .000055 : 0);
 }
+export function cameraInputKey({ room, yaw, pitch, autoPan, panStart }) {
+  return JSON.stringify([room, yaw, pitch, autoPan, panStart]);
+}
 export function reduce(state, action, now = Date.now()) {
   switch (action.type) {
     case 'start': return { ...state, phase: 'choose', step: 0 };

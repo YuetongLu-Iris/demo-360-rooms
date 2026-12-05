@@ -1,11 +1,13 @@
 import { houses, option, roomBounds, rooms } from './prompts.js';
 import { layout, roomCenter } from './layout.js';
-import { subscribe, subscribeCamera } from './sync.js';
+import { cameraInputKey } from './state.js';
+import { CAMERA_POSE_TTL_MS, subscribe, subscribeCamera } from './sync.js';
 
 const canvas = document.getElementById('plan');
 const ctx = canvas.getContext('2d');
 let state;
 let camera;
+let cameraExpiry;
 let queued = false;
 function schedule() {
   if (queued) return;
@@ -79,7 +81,9 @@ function draw() {
   ctx.lineWidth = s * .18;
   ctx.strokeRect(X(-width / 2), Z(-depth / 2), width * s, depth * s);
   line(-width / 2, -depth / 2, width / 2, -depth / 2, '#649aaa', .16);
-  const pose = camera?.house === house && camera.room === state.room ? camera : { x: roomCenter(house, state.room), z: 0, yaw: state.yaw };
+  const live = camera?.house === house && camera.room === state.room
+    && camera.inputKey === cameraInputKey(state) && performance.now() - camera.received < CAMERA_POSE_TTL_MS;
+  const pose = live ? camera : { x: roomCenter(house, state.room), z: 0, yaw: state.yaw };
   const angle = -pose.yaw - Math.PI / 2;
   const px = X(pose.x);
   const pz = Z(pose.z);
@@ -100,5 +104,10 @@ subscribe(next => {
   document.getElementById('plan-label').textContent = `Wall camera · ${rooms[state.room]}`;
   schedule();
 });
-subscribeCamera(next => { camera = next; schedule(); });
+subscribeCamera(next => {
+  camera = next;
+  clearTimeout(cameraExpiry);
+  cameraExpiry = setTimeout(schedule, CAMERA_POSE_TTL_MS);
+  schedule();
+});
 new ResizeObserver(schedule).observe(canvas);
