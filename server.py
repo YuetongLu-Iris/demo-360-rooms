@@ -126,6 +126,18 @@ class Handler(SimpleHTTPRequestHandler):
         if path != "/api/state":
             self.send_error(HTTPStatus.NOT_FOUND)
             return
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Expected application/json")
+            return
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            try:
+                authority = urlsplit(origin).netloc
+            except ValueError:
+                authority = ""
+            if not authority or authority.casefold() != self.headers.get("Host", "").casefold():
+                self.send_error(HTTPStatus.FORBIDDEN, "Origin must match Host")
+                return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 32_768:

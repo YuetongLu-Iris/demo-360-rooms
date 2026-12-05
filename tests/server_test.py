@@ -1,12 +1,44 @@
 import json
 import threading
 import unittest
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from server import DreamHomeServer
 
 
 class SyncServerTests(unittest.TestCase):
+    def test_post_requires_json_and_matching_origin_when_present(self):
+        with DreamHomeServer(("127.0.0.1", 0)) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            origin = f"http://127.0.0.1:{server.server_port}"
+            payload = json.dumps({
+                "type": "state", "payload": {"version": 1, "state": {"room": "bedroom"}}, "clientId": "panel",
+            }).encode()
+
+            def post(content_type, source):
+                return urlopen(Request(f"{origin}/api/state", data=payload, headers={
+                    "Origin": source, "Content-Type": content_type,
+                }), timeout=3)
+
+            try:
+                with self.assertRaises(HTTPError) as cross_origin:
+                    post("application/json", "https://other.example")
+                self.assertEqual(cross_origin.exception.code, 403)
+                cross_origin.exception.close()
+                with self.assertRaises(HTTPError) as non_json:
+                    post("text/plain", origin)
+                self.assertEqual(non_json.exception.code, 415)
+                non_json.exception.close()
+                with urlopen(f"{origin}/api/state", timeout=3) as response:
+                    self.assertIsNone(json.load(response)["state"])
+                with post("application/json; charset=UTF-8", origin) as response:
+                    self.assertEqual(json.load(response)["state"]["state"]["room"], "bedroom")
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_sse_broadcast_late_join_room_isolation_and_ordering(self):
         with DreamHomeServer(("127.0.0.1", 0)) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
