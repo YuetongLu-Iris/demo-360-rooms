@@ -84,6 +84,38 @@ class SyncServerTests(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
+    def test_post_allows_first_forwarded_host_behind_proxy(self):
+        with DreamHomeServer(("127.0.0.1", 0)) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            url = f"http://127.0.0.1:{server.server_port}/api/state"
+
+            def post(origin, forwarded_host, version):
+                request = Request(url, data=json.dumps({
+                    "type": "state", "payload": {"version": version, "state": {"room": "bedroom"}}, "clientId": "panel",
+                }).encode(), headers={
+                    "Content-Type": "application/json",
+                    "Host": "127.0.0.1:8000",
+                    "Origin": origin,
+                    "X-Forwarded-Host": forwarded_host,
+                })
+                return urlopen(request, timeout=3)
+
+            try:
+                with post("https://public.example.com", "public.example.com", 1) as response:
+                    self.assertEqual(response.status, 200)
+                with post("https://public.example.com", "PUBLIC.EXAMPLE.COM , evil.example.com", 2) as response:
+                    self.assertEqual(response.status, 200)
+                with self.assertRaises(HTTPError) as mismatch:
+                    post("https://evil.example.com", "public.example.com, evil.example.com", 3)
+                self.assertEqual(mismatch.exception.code, 403)
+                mismatch.exception.close()
+                with urlopen(url, timeout=3) as response:
+                    self.assertEqual(json.load(response)["state"]["version"], 2)
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_sse_broadcast_late_join_room_isolation_and_ordering(self):
         with DreamHomeServer(("127.0.0.1", 0)) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

@@ -169,8 +169,10 @@ class Handler(SimpleHTTPRequestHandler):
                 authority = urlsplit(origin).netloc
             except ValueError:
                 authority = ""
-            if not authority or authority.casefold() != self.headers.get("Host", "").casefold():
-                self.send_error(HTTPStatus.FORBIDDEN, "Origin must match Host")
+            host = self.headers.get("Host", "")
+            forwarded_host = self.headers.get("X-Forwarded-Host", "").partition(",")[0].strip()
+            if not authority or authority.casefold() not in (host.casefold(), forwarded_host.casefold()):
+                self.send_error(HTTPStatus.FORBIDDEN, "Origin must match Host or X-Forwarded-Host")
                 return
         try:
             length = int(self.headers.get("Content-Length", "0"))
