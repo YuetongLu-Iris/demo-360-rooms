@@ -1,0 +1,9 @@
+{
+  "refs": {
+    "house": { "single_family": null, "mansion": null, "condo": null, "townhouse_loft": null },
+    "city": { "san_francisco": null, "tokyo": null, "lisbon": null, "new_york": null },
+    "tone": { "warm_oak": null, "terracotta_linen": null, "sage_birch": null, "coastal_sand": null }
+  },
+  "skyboxes": { "san_francisco": null, "tokyo": null, "lisbon": null, "new_york": null },
+  "models": { "single_family": null, "mansion": null, "condo": null, "townhouse_loft": null }
+}

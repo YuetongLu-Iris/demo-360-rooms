@@ -1,110 +1,28 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Dream Home 360° — 3-Room Interactive Demo</title>
-  <link rel="stylesheet" href="./style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Venue Preview · Dream Home</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
-<body>
-  <canvas id="scene"></canvas>
-
-  <!-- Top HUD: Room Indicator + Minimap + Compass -->
-  <header class="top-hud">
-    <div class="hud-left">
-      <div class="minimap-card" aria-label="Apartment minimap">
-        <canvas id="minimap" width="168" height="64"></canvas>
-        <div class="minimap-labels">
-          <span>Bedroom</span>
-          <span>Living</span>
-          <span>Kitchen</span>
-        </div>
-      </div>
-      <div class="room-badge">
-        <span class="badge-dot"></span>
-        <span id="current-room-label">Living Room</span>
-      </div>
-    </div>
-
-    <div class="hud-right">
-      <div class="compass-pill">
-        <span id="heading-deg">0°</span>
-        <span id="heading-dir">N</span>
-        <span id="angle-mode-pill" class="mode-tag">Free</span>
-      </div>
-      <button id="toggle-hud-btn" class="icon-btn" type="button" title="Toggle HUD">HUD</button>
-    </div>
+<body class="preview-page">
+  <header class="preview-bar">
+    <div><p class="eyebrow">Dream Home Studio</p><strong>Venue Preview</strong></div>
+    <nav aria-label="Open standalone displays">
+      <a href="./wall.html" target="_blank" rel="noopener">Wall ↗</a>
+      <a href="./panel.html" target="_blank" rel="noopener">Control Panel ↗</a>
+      <a href="./pool-left.html" target="_blank" rel="noopener">Taste Board ↗</a>
+      <a href="./pool-right.html" target="_blank" rel="noopener">Floor Plan ↗</a>
+    </nav>
   </header>
-
-  <!-- Easy Prompt Bar (Center Bottom) -->
-  <section id="prompt-panel" class="prompt-panel" aria-label="Easy prompts">
-    <div class="prompt-header">
-      <button id="easy-prompt-toggle" class="easy-prompt-btn" type="button">
-        <span class="prompt-dot"></span>
-        <span>Easy Prompt</span>
-        <span id="prompt-chevron">▾</span>
-      </button>
-      <span id="active-prompt-summary" class="prompt-summary">Warm Oak · Golden Hour</span>
+  <main class="venue">
+    <iframe class="preview-wall" title="Projector wall preview" src="./wall.html"></iframe>
+    <div class="preview-tables">
+      <iframe title="Taste board preview" src="./pool-left.html"></iframe>
+      <iframe class="preview-panel" title="Touch control preview" src="./panel.html" allow="microphone"></iframe>
+      <iframe title="Floor plan preview" src="./pool-right.html"></iframe>
     </div>
-
-    <div id="prompt-drawer" class="prompt-drawer">
-      <div class="prompt-row">
-        <span class="prompt-group-label">Room</span>
-        <div class="prompt-chips">
-          <button class="chip active" data-room="living" type="button">Living Room</button>
-          <button class="chip" data-room="bedroom" type="button">Bedroom</button>
-          <button class="chip" data-room="kitchen" type="button">Kitchen &amp; Dining</button>
-        </div>
-      </div>
-      <div class="prompt-row">
-        <span class="prompt-group-label">Light</span>
-        <div class="prompt-chips">
-          <button class="chip active" data-light="golden" type="button">Golden Hour</button>
-          <button class="chip" data-light="midnight" type="button">Midnight City</button>
-          <button class="chip" data-light="morning" type="button">Morning Sun</button>
-        </div>
-      </div>
-      <div class="prompt-row">
-        <span class="prompt-group-label">Style</span>
-        <div class="prompt-chips">
-          <button class="chip active" data-style="oak" type="button">Warm Oak</button>
-          <button class="chip" data-style="zen" type="button">Minimalist Zen</button>
-          <button class="chip" data-style="velvet" type="button">Velvet Lounge</button>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- PUBG-Style Two-Finger Control Panel -->
-  <!-- Left Thumb: Movement Joystick (Forward / Back / Left / Right) -->
-  <div id="move-zone" class="control-zone left-zone" aria-label="Movement joystick">
-    <div id="joystick-base" class="joystick-base">
-      <span class="dir-mark dir-up">▲</span>
-      <span class="dir-mark dir-down">▼</span>
-      <span class="dir-mark dir-left">◀</span>
-      <span class="dir-mark dir-right">▶</span>
-      <div id="joystick-knob" class="joystick-knob"></div>
-    </div>
-    <div class="control-caption">Move (L-Thumb / WASD)</div>
-  </div>
-
-  <!-- Right Thumb: Turn Angle Pad + Fixed Angle Lock -->
-  <div id="look-zone" class="control-zone right-zone" aria-label="Camera angle controls">
-    <div class="angle-buttons">
-      <button id="turn-left-btn" class="ctrl-btn" type="button" title="Turn left 45°">↺ -45°</button>
-      <button id="fixed-angle-btn" class="ctrl-btn toggle-btn" type="button" title="Lock or unlock camera angle">Fixed: OFF</button>
-      <button id="turn-right-btn" class="ctrl-btn" type="button" title="Turn right 45°">↻ +45°</button>
-    </div>
-    <div id="look-pad" class="look-pad">
-      <div class="look-crosshair">
-        <span class="look-ring"></span>
-        <span class="look-dot" id="look-dot"></span>
-      </div>
-      <span class="look-hint">Drag 360°</span>
-    </div>
-    <div class="control-caption">Turn Angle (R-Thumb / Drag)</div>
-  </div>
-
-  <script type="module" src="./app.js"></script>
+  </main>
 </body>
 </html>
