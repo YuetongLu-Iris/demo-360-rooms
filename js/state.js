@@ -71,14 +71,15 @@ export function reduce(state, action, now = Date.now()) {
         const spec = parseDreamPrompt(action.text);
         clearedMusicPrompts = clearedMusicPrompts.filter(text => text !== spec.text);
         const cues = musicCues(spec.text);
+        const musicCommand = cues.requested && /^(?:play\b|(?:genre|soundtrack|music)\s*[:=])/i.test(spec.text);
         const hasMusicCues = Boolean(cues.genres.length || cues.voices.length || cues.moods.length || cues.settings.length || cues.requested);
         const directMusic = cues.genres.length || cues.voices.length || cues.requested || /\b(?:music|soundtrack|playlist)\b/i.test(spec.text)
           || cues.moods.some(([pattern]) => spec.text.toLowerCase().match(pattern)?.[0] === spec.text.toLowerCase());
         const musicalSetting = spec.city.toLowerCase() === 'sunset' && /\bat sunset\b/i.test(spec.text);
         const roomDescription = /\brooms?$/i.test(spec.text.split(/[,;]|\s+(?:with|in|at|for|by)\b/i)[0].trim());
-        const musicOnly = hasMusicCues && directMusic && !roomDescription && !spec.house && (!spec.city || musicalSetting) && !spec.tone
+        const musicOnly = musicCommand || (hasMusicCues && directMusic && !roomDescription && !spec.house && (!spec.city || musicalSetting) && !spec.tone
           && !hasCustomExtras({ ...spec, props: spec.props.filter(prop => prop.id !== 'piano'
-            || !cues.voices.some(voice => voice.id === 'piano' || voice.id === 'rhodes')) });
+            || !cues.voices.some(voice => voice.id === 'piano' || voice.id === 'rhodes')) }));
         if (musicOnly) {
           musicPrompt = spec.text;
           phase = state.phase;

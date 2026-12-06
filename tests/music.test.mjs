@@ -185,6 +185,20 @@ test('a sunset cue in a standalone genre request leaves the saved home and extra
   assert.match(updated.music.track.direction.reason, /golden hour/);
 });
 
+test('explicit music commands leave the saved design and its room details intact', () => {
+  const describe = (state, text) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text });
+  const home = describe(initialState(), 'A glass villa in Kyoto with three bedrooms and a cat');
+  const playing = reduce(home, { type: 'music-play', seed: 7 });
+  for (const text of ['Play jazz throughout the room', 'Play jazz in the living room', 'Music: jazz in Paris']) {
+    const updated = describe(playing, text);
+    assert.deepEqual(updated.custom, home.custom);
+    assert.deepEqual(updated.customNoteFields, home.customNoteFields);
+    assert.equal(updated.customNoteScope, home.customNoteScope);
+    assert.equal(updated.musicPrompt, text);
+    assert.equal(updated.music.track.direction.id, 'swing');
+  }
+});
+
 test('a retro game room is saved as a design and can inspire chiptune', () => {
   const playing = reduce(initialState(), { type: 'music-play', seed: 7 });
   const text = 'a retro game room';
