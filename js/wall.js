@@ -571,7 +571,7 @@ function draw(time) {
     else if (key === 'hemi') hemi.color.lerp(value, fade);
     else m[key].color.lerp(value, fade);
   }
-  const turn = cameraYaw(current, sessionNow(), document.body.classList.contains('tz-room'));
+  const turn = cameraYaw(current, sessionNow());
   const position = cameraPosition(current, turn, shownHouse);
   const speed = 1 - Math.exp(-dt * (current.position ? 15 : 4.1));
   if (cameraHouse !== shownHouse || (!current.position && cameraRoom !== current.room)) camera.position.set(position.x, 1.58, position.z);

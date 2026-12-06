@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { cinematicYawMode, dreamCameraYaw } from '../js/dreamspace.js';
 import { cameraPosition, followPosition, travel, walk } from '../js/navigation.js';
 import { houses, roomBounds } from '../js/prompts.js';
@@ -44,7 +46,7 @@ for (const [phase, action, sway] of [
   test(`Auto-Pan leaves the room framed during ${phase} with no look input`, () => {
     assert.equal(state.autoPan, true);
     assert.ok(cameraYaw(start, now) > Math.PI);
-    assert.equal(cameraYaw(state, now, false), cameraYaw(start, now));
+    assert.equal(cameraYaw(state, now), state.yaw);
     assert.notEqual(dreamCameraYaw(state, cameraYaw(state, now), time), state.yaw);
     for (const t of [11_000, 41_000, now]) {
       const yaw = dreamCameraYaw(state, cameraYaw(state, t), t);
@@ -62,6 +64,19 @@ for (const [phase, action, sway] of [
       assert.equal(after.yaw, yaw);
       assert.equal(after.pitch, pitch);
     }
+  });
+
+  test(`the themed city's 3D fallback follows a short left drag during ${phase}`, () => {
+    const wall = readFileSync(new URL('../js/wall.js', import.meta.url), 'utf8');
+    const turn = wall.match(/^  const turn = (.+);$/m)?.[1];
+    assert.ok(turn, 'expected the wall draw heading');
+    const now = 31_000;
+    const sessionNow = () => now;
+    const document = { body: { classList: { contains: () => false } } };
+    const fallbackYaw = current => runInNewContext(turn, { cameraYaw, current, sessionNow, document });
+    const yaw = .05;
+    const after = reduce(state, { type: 'navigate', yaw, pitch: 0, forward: 0, strafe: 0, dt: .03 }, now);
+    assert.equal(fallbackYaw(after) - fallbackYaw(state), yaw);
   });
 }
 
