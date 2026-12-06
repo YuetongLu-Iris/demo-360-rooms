@@ -9,7 +9,7 @@ import { subscribe, sessionNow } from './sync.js';
 import { cameraYaw } from './state.js';
 document.fonts?.load('400 40px "Instrument Serif"'); document.fonts?.load('400 20px Outfit'); // warm the two typefaces before any canvas text is drawn
 import { cameraPosition } from './navigation.js';
-import { DS, toDream } from './dreamspace.js';
+import { dreamCameraYaw, DS, toDream } from './dreamspace.js';
 import { nightCity } from './nightcity.js';
 
 const HOUSE = 'condo', X0 = DS.X0, X1 = DS.X1, Z0 = DS.Z0, Z1 = DS.Z1, W = X1 - X0, D = Z1 - Z0, ZC = (Z0 + Z1) / 2;
@@ -631,11 +631,12 @@ function focusOn(mesh, ms = 3800, from = null) { if (!mesh || !shown) return; co
 let state = null, shown = false;
 const want = { pos: new THREE.Vector3(0, EYE, 3.45), yaw: 0, pitch: -.06 };
 function follow(s, t) {
-  let yaw = cameraYaw(s, sessionNow()) ?? 0;
-  const nav = cameraPosition(s, yaw, HOUSE), pos = toDream(nav.x, nav.z);
-  if (window.dreamRoom?.asking || (s.story && !s.position && !s.yaw)) yaw = Math.sin(t / 1000 * .22) * .1; // a question is up: face the window wall, gentle sway only
-  if (s.story?.ending) { pos.x = 0; pos.z = 3.9; yaw = Math.sin(t / 1000 * .15) * .05; }
-  want.pos.set(pos.x, EYE, pos.z); want.yaw = yaw; want.pitch = (s.pitch || 0) - .06; // a little down, so the sofa shows as in the photos
+  const heading = cameraYaw(s, sessionNow());
+  const nav = cameraPosition(s, heading, HOUSE), pos = toDream(nav.x, nav.z);
+  if (s.story?.ending) { pos.x = 0; pos.z = 3.9; }
+  want.pos.set(pos.x, EYE, pos.z);
+  want.yaw = dreamCameraYaw(s, heading, t);
+  want.pitch = (s.pitch || 0) - .06; // a little down, so the sofa shows as in the photos
 }
 
 let lastT = performance.now(), idle = 0;

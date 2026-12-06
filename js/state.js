@@ -1,4 +1,5 @@
 import { EMPTY_CUSTOM, hasCustomExtras, parseDreamPrompt, preferredHouse, promptPreferenceFields, sanitizePreference, savedCustomPreferences } from './custom.js';
+import { cinematicYawMode } from './dreamspace.js';
 import { cameraPosition, roomForPosition, walk } from './navigation.js';
 import { musicCues, recommendMusic } from './music-director.js';
 import { option, prompts, rooms } from './prompts.js';
@@ -10,10 +11,12 @@ export function requestedTurntablePreview(state) {
   return state.story?.playing ? state.tastes?.song?.preview : undefined;
 }
 export function cameraYaw(state, now) {
-  return state.yaw + (state.autoPan && !state.fixedAngle ? Math.max(0, now - state.panStart) * .000055 : 0);
+  const panning = state.autoPan && !state.fixedAngle && !cinematicYawMode(state);
+  return state.yaw + (panning ? Math.max(0, now - state.panStart) * .000055 : 0);
 }
-export function cameraInputKey({ room, yaw, pitch, autoPan, panStart, fixedAngle, position }) {
-  return JSON.stringify([room, yaw, pitch, autoPan, panStart, Boolean(fixedAngle), position?.x, position?.z]);
+export function cameraInputKey(state) {
+  const { room, yaw, pitch, autoPan, panStart, fixedAngle, position } = state;
+  return JSON.stringify([room, yaw, pitch, autoPan, panStart, Boolean(fixedAngle), position?.x, position?.z, cinematicYawMode(state)]);
 }
 const boundPitch = value => Math.max(-.75, Math.min(.75, value));
 function musicTrack(state, seed) {
@@ -40,6 +43,13 @@ function updateMusic(state, now) {
   return { ...state, music: { ...state.music, track, startedAt: state.music.playing ? now : null } };
 }
 export function reduce(state, action, now = Date.now()) {
+  const next = reduceAction(state, action, now);
+  if (cinematicYawMode(state) && !cinematicYawMode(next) && next.panStart < now) {
+    return { ...next, panStart: now };
+  }
+  return next;
+}
+function reduceAction(state, action, now) {
   switch (action.type) {
     case 'start': return { ...state, phase: 'choose', step: 0 };
     case 'select':
