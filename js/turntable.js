@@ -1,26 +1,26 @@
-export function createTurntablePlayer(audio, enable) {
+export function createTurntablePlayer(audio, interactions) {
   let requested = '';
   let loaded = '';
   let attempt = 0;
+  let blocked = false;
 
   function play() {
     if (!requested) return;
     const id = ++attempt;
-    const playback = audio.play();
-    playback.then(() => {
-      if (id === attempt) enable.hidden = true;
-    }, error => {
-      if (id === attempt) enable.hidden = error.name !== 'NotAllowedError';
+    blocked = false;
+    return audio.play().catch(error => {
+      if (id === attempt) blocked = error.name === 'NotAllowedError';
     });
-    return playback;
   }
 
-  enable.addEventListener('click', play);
+  const retry = () => { if (blocked) play(); };
+  interactions.addEventListener('click', retry);
+  interactions.addEventListener('keydown', retry);
   return (preview = '') => {
     if (requested === preview) return;
     requested = preview;
     ++attempt;
-    enable.hidden = true;
+    blocked = false;
     if (!requested) {
       if (!audio.paused) audio.pause();
       return;
