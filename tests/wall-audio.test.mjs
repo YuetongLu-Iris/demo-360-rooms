@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-test('the wall stops and replaces looping audio without cancelAndHoldAtTime', async t => {
+test('the preview wall opts in explicitly and replaces looping audio without cancelAndHoldAtTime', async t => {
   const sources = [];
   const enable = new EventTarget();
   const gain = { value: .55, setValueAtTime() {}, cancelScheduledValues() {}, linearRampToValueAtTime() {} };
@@ -12,6 +12,7 @@ test('the wall stops and replaces looping audio without cancelAndHoldAtTime', as
   const globals = {
     BroadcastChannel: undefined,
     document: { getElementById: () => enable },
+    navigator: { userActivation: { hasBeenActive: true } },
     window,
     AudioContext: class extends EventTarget {
       state = 'running';
@@ -45,6 +46,9 @@ test('the wall stops and replaces looping audio without cancelAndHoldAtTime', as
   const { dispatch } = await import('../js/sync.js');
   await import('../js/wall-audio.js');
   dispatch({ type: 'music-play', seed: 1 });
+  await new Promise(setImmediate);
+  assert.equal(sources.length, 0);
+  assert.equal(enable.hidden, false);
   enable.dispatchEvent(new Event('click'));
   await new Promise(setImmediate);
   assert.equal(sources.length, 1);

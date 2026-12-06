@@ -92,6 +92,6 @@ function enableAudio() {
 enable.addEventListener('click', enableAudio);
 subscribe(state => {
   requested = state.music?.playing ? { ...state.music.track, startedAt: state.music.startedAt } : null;
-  if (requested && !audio && navigator.userActivation?.hasBeenActive) enableAudio();
+  if (requested && !audio && window.parent === window && navigator.userActivation?.hasBeenActive) enableAudio();
   else update();
 });
