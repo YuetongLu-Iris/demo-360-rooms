@@ -45,6 +45,20 @@ test('0002: scoped custom answers merge and preserve the earlier scenery and lay
   assert.equal(cleared.custom.city, '');
 });
 
+test('editing a custom note drops removed features and fields, but keeps an independently entered tone', () => {
+  const original = apply('A villa in Kyoto with a piano');
+  const otherStep = apply('lavender and birch', 'tone', original);
+  const withoutPiano = apply('A villa in Kyoto', 'house', JSON.parse(JSON.stringify(otherStep)));
+  assert.equal(withoutPiano.custom.note, 'A villa in Kyoto');
+  assert.deepEqual(interpretCustomPreferences(withoutPiano).spec.props, []);
+  const withoutCity = apply('A villa with a piano', 'house', withoutPiano);
+  const design = interpretCustomPreferences(withoutCity);
+  assert.equal(design.city.id, initialState().selections.city);
+  assert.equal(design.spec.city, '');
+  assert.deepEqual(design.spec.props.map(prop => prop.id), ['piano']);
+  assert.equal(design.tone.label, 'lavender and birch');
+});
+
 test('one sentence can mix a work studio, room counts, arbitrary towns, colors, furniture, and pets', () => {
   const text = 'Work studio in Saint-Rémy, 5 bedrooms, five bathrooms, warm sage, a dog and a piano';
   const spec = parseDreamPrompt(text);

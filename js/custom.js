@@ -10,6 +10,7 @@ export const sanitizePreference = text => typeof text === 'string'
 export function samePreferences(a, b) {
   return Boolean(a && b && prompts.every(({ key }) => a.selections[key] === b.selections[key])
     && Object.keys(EMPTY_CUSTOM).every(key => (a.custom?.[key] ?? '') === (b.custom?.[key] ?? ''))
+    && a.customNoteScope === b.customNoteScope
     && JSON.stringify(a.customNoteFields) === JSON.stringify(b.customNoteFields));
 }
 
@@ -164,10 +165,13 @@ export function promptPreferenceFields(spec, scope) {
 
 export function savedCustomPreferences(state) {
   const custom = { ...EMPTY_CUSTOM, ...state.custom };
-  if (state.customNoteFields) return { custom, noteFields: state.customNoteFields };
-  const parsed = promptPreferenceFields(parseDreamPrompt(custom.note));
-  for (const key of fields) custom[key] ||= parsed[key] ?? '';
-  return { custom, noteFields: fields.filter(key => custom[key]) };
+  if (!state.customNoteFields) {
+    const parsed = promptPreferenceFields(parseDreamPrompt(custom.note));
+    for (const key of fields) custom[key] ||= parsed[key] ?? '';
+  }
+  const noteFields = state.customNoteFields ?? fields.filter(key => custom[key]);
+  const noteScope = custom.note ? state.customNoteScope ?? noteFields[0] ?? 'house' : null;
+  return { custom, noteFields, noteScope };
 }
 
 export function suiteLabel({ bedrooms, bathrooms }) {
