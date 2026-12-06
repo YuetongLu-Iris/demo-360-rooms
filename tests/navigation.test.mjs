@@ -1,8 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { dreamCameraYaw } from '../js/dreamspace.js';
 import { cameraPosition, followPosition, travel, walk } from '../js/navigation.js';
 import { houses, roomBounds } from '../js/prompts.js';
 import { cameraYaw, initialState, reduce } from '../js/state.js';
+
+test('the themed room keeps left and right turns during questions and the ending', () => {
+  const start = initialState(1000);
+  const time = 6000;
+  const guided = (state, asking) => dreamCameraYaw(state, cameraYaw(state, 20_000), time, asking);
+  const drag = reduce(start, { type: 'navigate', yaw: -.5, pitch: 0, forward: 0, strafe: 0, dt: .03 }, 1000);
+  const turn = reduce(drag, { type: 'turn', yaw: 1 }, 1000);
+  for (const [asking, story] of [[true, { lights: false }], [false, { ending: true }]]) {
+    const neutral = guided({ ...start, story }, asking);
+    assert.ok(Math.abs(guided({ ...drag, story }, asking) - (neutral - .5)) < 1e-12);
+    assert.ok(Math.abs(guided({ ...turn, story }, asking) - (neutral + .5)) < 1e-12);
+  }
+  assert.equal(guided(drag, false), cameraYaw(drag, 20_000));
+});
 
 test('walking respects outer walls and both partitions in every house', () => {
   for (const [house, { width, depth }] of Object.entries(houses)) {

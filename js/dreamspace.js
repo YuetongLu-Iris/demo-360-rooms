@@ -9,3 +9,11 @@ const map = (v, pairs) => {
 };
 // default standing point (condo living room, z = 1.875) lands at the photo's camera: front centre, whole room in view
 export const toDream = (x, z) => ({ x: map(x, [[[-4.6, 4.6], [-3.2, 3.2]]]), z: map(z, [[[-3.75, 1.875], [-2.4, 3.45]], [[1.875, 3.75], [3.45, 3.85]]]) });
+
+export function dreamCameraYaw(state, heading, time, asking) {
+  if (state.story?.ending) return state.yaw + Math.sin(time / 1000 * .15) * .05;
+  if (asking || (state.story && !state.position && !state.yaw)) {
+    return state.yaw + Math.sin(time / 1000 * .22) * .1;
+  }
+  return heading;
+}
