@@ -3,8 +3,19 @@ import { houses, roomBounds } from './prompts.js';
 import { customFeatures, generatedPlan, layout, petPositions } from './layout.js';
 import { angleDelta, cameraPosition, DOOR_HALF_WIDTH, followPosition } from './navigation.js';
 import { cameraInputKey, cameraYaw } from './state.js';
+import { DS, toDream } from './dreamspace.js';
 import { CAMERA_POSE_TTL_MS, sessionNow, subscribe, subscribeCamera } from './sync.js';
 
+const INK = '#15161B', QUIET = 'rgba(21,22,27,.5)', ACCENT = '#8f7cf2';
+const ROOMS = { bedroom: [-11.5, -4.6], living: [-4.6, 4.6], kitchen: [4.6, 11.5] };
+const ROOM_LABELS = { bedroom: 'Bedroom', living: 'Living Room', kitchen: 'Kitchen' };
+const NEUTRAL = { sky: ['#f1f1f4', '#e9e9ee'], floor: '#efece6', here: '#f7f4ee', rug: 'rgba(21,22,27,.05)' };
+const DREAM_CITIES = {
+  paris: { label: 'Paris', view: 'Eiffel Tower', sky: ['#d9e6f2', '#eef2f6'], floor: '#e3cfae', here: '#ecdcc0', rug: '#ddd3c4' },
+  ny: { label: 'New York', view: 'Skyline', sky: ['#c8d3df', '#e3e8ee'], floor: '#cfcac2', here: '#dcd7cf', rug: '#bdb6aa' },
+  tokyo: { label: 'Tokyo', view: 'City lights', sky: ['#e6dbe7', '#f1ecf1'], floor: '#e6d6b8', here: '#efe2c9', rug: '#d7ccb8' },
+  amalfi: { label: 'Amalfi', view: 'The sea', sky: ['#bfe1f0', '#e4f3f8'], floor: '#efe5d4', here: '#f6eee0', rug: '#d9e6ea' },
+};
 const canvas = document.getElementById('plan');
 const ctx = canvas.getContext('2d');
 let state;
@@ -34,89 +45,65 @@ function draw(time) {
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const { city: outside, tone, house: { id: house } } = design;
-  const { width, depth, patio } = houses[house];
-  const [wall, wood, textile, accent] = tone.colors;
-  const s = Math.min(w / (width + 3), h / (depth + patio + 7 + floor.extraDepth));
-  const cx = w / 2;
-  const cy = h / 2 + (patio - floor.extraDepth) * s * .5;
+  // The one dream room (js/dreamspace.js), drawn with the same furniture positions as the 3D home.
+  const house = 'condo';
+  const city = DREAM_CITIES[state.dreamCity] || null;
+  const look = city || NEUTRAL;
+  const { X0, X1, Z0, Z1 } = DS, RW = X1 - X0, RD = Z1 - Z0;
+  const s = Math.min(w / (RW + 2), h / (RD + 3.2));
+  const cx = w / 2 - (X0 + X1) / 2 * s;
+  const cy = h / 2 - (Z0 + Z1) / 2 * s + s * .6;
   const X = x => cx + x * s;
   const Z = z => cy + z * s;
-  const box = (x, z, a, b, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(X(x), Z(z), a * s, b * s);
+  const rect = (x, z, a, b, fill, stroke, r = .12) => {
+    ctx.beginPath(); ctx.roundRect(X(x - a / 2), Z(z - b / 2), a * s, b * s, r * s);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(1, s * .03); ctx.stroke(); }
   };
-  const line = (x1, z1, x2, z2, color, thickness) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = thickness * s;
-    ctx.beginPath();
-    ctx.moveTo(X(x1), Z(z1));
-    ctx.lineTo(X(x2), Z(z2));
-    ctx.stroke();
+  const circle = (x, z, r, fill, stroke) => {
+    ctx.beginPath(); ctx.arc(X(x), Z(z), r * s, 0, Math.PI * 2);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(1, s * .03); ctx.stroke(); }
   };
-  box(-width / 2, -depth / 2 - patio - 1.5, width, patio + 1.5, outside.sky[0]);
-  box(-width / 2, -depth / 2 - patio, width, patio, outside.ground);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `bold ${s * .63}px system-ui`;
-  ctx.fillStyle = '#272e2b';
-  ctx.fillText(`${outside.label} · ${house === 'condo' ? 'Balcony' : 'Patio'}`, cx, Z(-depth / 2 - patio - .73), width * s * .96);
-  for (const [key, label] of Object.entries(floor.main)) {
-    const [left, right] = roomBounds(house, key);
-    box(left, -depth / 2, right - left, depth, key === state.room ? wall : wood);
-    if (key !== 'kitchen') box(left + .5, -depth * .24, right - left - 1, depth * .53, textile);
-    ctx.fillStyle = '#342a25';
-    ctx.fillText(label, X((left + right) / 2), Z(depth / 2 + .85));
-    if (key !== 'kitchen') {
-      line(right, -depth / 2, right, -DOOR_HALF_WIDTH, accent, .22);
-      line(right, DOOR_HALF_WIDTH, right, depth / 2, accent, .22);
-    }
-  }
-  for (const f of layout(house)) {
-    const { x, z, w: fw, d, type } = f;
-    if (type === 'bed' && (floor.main.bedroom === 'Flex Room' || floor.main.bedroom === 'Work Studio')) continue;
-    if (type === 'plant') {
-      ctx.fillStyle = '#627a55';
-      ctx.beginPath();
-      ctx.arc(X(x), Z(z), fw * s * .55, 0, Math.PI * 2);
-      ctx.fill();
-      continue;
-    }
-    box(x - fw / 2, z - d / 2, fw, d, accent);
-    box(x - fw / 2 + .07, z - d / 2 + .07, fw - .14, d - .14, ['bed','chair','sofa'].includes(type) ? textile : wood);
-    if (type === 'bed' || type === 'sofa') box(x - fw * .4, z + d * .23, fw * .8, d * .21, wall);
-  }
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = s * .18;
-  ctx.strokeRect(X(-width / 2), Z(-depth / 2), width * s, depth * s);
-  line(-width / 2, -depth / 2, width / 2, -depth / 2, '#649aaa', .16);
-  const icons = { bed: '▤', bath: '◒', desk: '▣', books: '▥', gym: '↔', piano: '♫', plants: '✿', pool: '≈', dining: '◉', fireplace: '♨', vinyl: '◉', espresso: '♨', aquarium: '≈', cinema: '▣' };
-  for (const room of floor.rooms) {
-    const { x, z, w: span, d, label, icon } = room;
-    box(x + .04, z, span - .08, d, wood);
-    box(x + .19, z + .18, span - .38, d - .36, wall);
-    const middle = x + span / 2;
-    line(x, z, middle - .36, z, accent, .12);
-    line(middle + .36, z, x + span, z, accent, .12);
-    line(middle - .36, z, middle - .36, z + .56, accent, .07);
-    ctx.fillStyle = '#342a25';
-    ctx.fillText(label, X(middle), Z(z + .73), (span - .4) * s);
-    box(middle - .67, z + 1.19, 1.34, 1.16, textile);
-    ctx.fillText(icons[icon], X(middle), Z(z + 1.79));
-  }
-  for (const feature of features) {
-    box(feature.x - feature.w / 2, feature.z - feature.d / 2, feature.w, feature.d, feature.id === 'pool' ? '#91c8d2' : accent);
-    ctx.fillStyle = '#fff9ea';
-    ctx.fillText(icons[feature.id], X(feature.x), Z(feature.z));
-  }
-  for (const pet of pets) {
-    ctx.fillStyle = '#fff6da';
-    ctx.beginPath();
-    ctx.arc(X(pet.x), Z(pet.z + (pet.id === 'cat' ? .34 : 0)), s * .32, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#45312a';
-    ctx.fillText(pet.label[0], X(pet.x), Z(pet.z + (pet.id === 'cat' ? .34 : 0)), .46 * s);
-  }
+  const text = (t, x, z, size, color = INK, weight = 400) => {
+    ctx.font = `${weight} ${size * s}px Outfit, sans-serif`;
+    ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, X(x), Z(z));
+  };
+  const sky = ctx.createLinearGradient?.(0, Z(Z0 - 1.3), 0, Z(Z0)) ?? null; // plain colour where gradients are unavailable
+  sky?.addColorStop(0, look.sky[0]); sky?.addColorStop(1, look.sky[1]);
+  ctx.fillStyle = sky ?? look.sky[1]; ctx.fillRect(X(X0), Z(Z0 - 1.3), RW * s, 1.3 * s);
+  if (city) text(`${city.label} · ${city.view}`, 0, Z0 - .65, .34, INK, 400);
+  rect(0, (Z0 + Z1) / 2, RW, RD, look.here, null, 0);
+  const F = 'rgba(255,255,255,.95)', E = 'rgba(21,22,27,.5)';
+  rect(0, .05, 3.4, 2.5, look.rug, null, .25);                 // rug
+  rect(0, Z0 + .38, 2.2, .5, F, E, .05);                        // sideboard + turntable
+  circle(-.29, Z0 + .38, .15, null, E);
+  rect(0, .95, 2.8, .95, F, E, .2);                             // sofa
+  rect(0, 1.33, 2.8, .2, 'rgba(21,22,27,.12)', null, .08);
+  circle(-.35, -.2, .45, F, E); circle(.38, 0, .38, F, E);      // coffee tables
+  circle(-2.0, .45, .22, F, E); circle(2.6, 1.7, .18, F, E); // side table, floor lamp
+  rect(X1 - .3, -.6, .42, 2.2, F, E, .04);                      // bookshelf
+  rect(X0 + .1, -.5, .08, 1.74, F, E, .02);                     // the canvas
+  rect(0, Z1 - .1, 3.2, .06, 'rgba(160,190,255,.7)', null, .02); // the projection wall
+  rect(0, .62, .34, .3, F, E, .04);                             // projector (ceiling)
+  rect(X1 - .1, -2.3, .06, 1.0, '#c9b9a2', null, 0);            // door
+  // Christmas: the tree with gifts, the same in every city
+  circle(-2.95, -2.3, .68, '#2f5e3a'); circle(-2.95, -2.3, .12, '#d9a441');
+  for (const [gx, gz] of [[-3.4, -1.75], [-2.85, -1.55], [-2.45, -1.85], [-3.05, -1.25]]) rect(gx, gz, .26, .24, '#a8202a', null, .03);
+  // the visitor's tastes, marked where they live
+  const t = state.tastes || {};
+  const mark = (on, x, z, label) => { if (!on) return; circle(x, z, .17, ACCENT); text(label, x, z + .42, .28, INK, 400); };
+  mark(t.art, X0 + .55, -.5, 'Art');
+  mark(t.film, 0, Z1 - .5, 'Film');
+  mark(t.song, -.29, Z0 + .85, 'Record');
+  mark(t.book, X1 - .75, -.95, 'Book');
+  // walls, with the window wall in glass blue
+  ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.5, s * .1); ctx.lineCap = 'round';
+  const seg = (x1, z1, x2, z2) => { ctx.beginPath(); ctx.moveTo(X(x1), Z(z1)); ctx.lineTo(X(x2), Z(z2)); ctx.stroke(); };
+  seg(X0, Z1, X1, Z1); seg(X0, Z0, X0, Z1); seg(X1, Z0, X1, Z1);
+  ctx.strokeStyle = '#7fb4d6'; ctx.lineWidth = Math.max(1.5, s * .08); seg(X0, Z0, X1, Z0);
+  text('Living Room', 0, Z1 + .5, .32, QUIET, 400);
+  if (!city) { clearTimeout(fallbackTick); lastFrame = time; return; } // no visitor marker until a city is chosen
   const live = !state.position && camera?.house === house && camera.room === state.room
     && camera.inputKey === cameraInputKey(state) && performance.now() - camera.received < CAMERA_POSE_TTL_MS;
   clearTimeout(fallbackTick);
@@ -135,20 +122,18 @@ function draw(time) {
   }
   lastFrame = time;
   if (!queued && !live && state.autoPan && !state.fixedAngle) fallbackTick = setTimeout(schedule, 115);
-  const pose = displayed;
+  const mapped = toDream(displayed.x, displayed.z), pose = { ...displayed, ...mapped };
   const angle = -pose.yaw - Math.PI / 2;
   const px = X(pose.x);
   const pz = Z(pose.z);
-  ctx.beginPath();
-  ctx.moveTo(px, pz);
-  ctx.arc(px, pz, s * 2.5, angle - .48, angle + .48);
-  ctx.closePath();
-  ctx.fillStyle = '#fff1a9b8';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(px, pz, s * .24, 0, 2 * Math.PI);
-  ctx.fillStyle = '#292923';
-  ctx.fill();
+  const cone = ctx.createRadialGradient?.(px, pz, 0, px, pz, s * 2.2) ?? null;
+  cone?.addColorStop(0, 'rgba(160,190,255,.55)'); cone?.addColorStop(1, 'rgba(160,190,255,0)');
+  ctx.beginPath(); ctx.moveTo(px, pz); ctx.arc(px, pz, s * 2.2, angle - .7, angle + .7); ctx.closePath();
+  ctx.fillStyle = cone ?? 'rgba(160,190,255,.3)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(px, pz, s * .3, 0, 2 * Math.PI);
+  ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(160,140,255,.8)'; ctx.shadowBlur = s * .6; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.lineWidth = Math.max(1.5, s * .08); ctx.strokeStyle = INK; ctx.stroke();
+  text('You', pose.x, pose.z + .5, .3, INK, 400);
 }
 subscribe(next => {
   const previous = state;
@@ -159,12 +144,12 @@ subscribe(next => {
     floor = generatedPlan(design.house.id, design.spec);
     features = customFeatures(design.house.id, design.spec);
     pets = petPositions(design.house.id, design.spec);
-    document.getElementById('plan-title').textContent = design.house.label;
+
     canvas.ariaLabel = ['Live top-down plan and wall camera heading', design.city.label, ...Object.values(floor.main), ...floor.rooms.map(r => r.label)].join(' · ');
   }
-  if (changed || previous?.room !== state.room) {
-    document.getElementById('plan-label').textContent = [`Wall camera · ${floor.main[state.room]}`, suiteLabel(design.spec)].filter(Boolean).join(' · ');
-  }
+  const city = DREAM_CITIES[state.dreamCity];
+  document.getElementById('plan-title').textContent = city ? `${city.label} home` : 'Your dream home';
+  document.getElementById('plan-label').textContent = city ? 'You are in the living room' : 'Choose a city to begin';
   schedule();
 });
 subscribeCamera(next => {
@@ -174,3 +159,4 @@ subscribeCamera(next => {
   schedule();
 });
 new ResizeObserver(schedule).observe(canvas);
+document.fonts?.load('400 16px Outfit').then(schedule); document.fonts?.ready.then(schedule); // redraw once Outfit is in

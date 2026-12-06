@@ -41,10 +41,11 @@ test('floor plan drops old camera input immediately and expires live poses witho
     assert.ok(Math.abs(cone - (-yaw - Math.PI / 2)) < 1e-9, `cone should reflect yaw ${yaw}, got ${-cone - Math.PI / 2}`);
   };
   const sendPose = yaw => {
-    publishCamera({ house: 'single_family', room: 'living', x: 1, z: 2, yaw });
+    publishCamera({ house: 'condo', room: 'living', x: 1, z: 2, yaw });
     receive(lastPose);
   };
 
+  dispatch({ type: 'select', selections: { house: 'condo' } }); dispatch({ type: 'dreamCity', value: 'paris' }); // the one room is the condo; the marker appears once a city is chosen
   drawPose(0);
   sendPose(1);
   drawPose(1);

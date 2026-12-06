@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Projection wall · Dream Home</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./css/dream.css">
 </head>
 <body class="wall-page">
   <canvas id="wall" aria-label="Your Dream Home room visualization"></canvas>
@@ -15,7 +16,11 @@
     <p id="reveal-caption"></p>
     <p id="reveal-note"></p>
   </div>
+  <button type="button" class="quiet" id="enable-music" hidden>Enable Sound</button>
   <p id="webgl-error" hidden>The room display needs WebGL 2. Open it in a hardware-accelerated browser.</p>
   <script type="module" src="./js/wall.js"></script>
+  <script type="module" src="./js/dreamroom.js"></script>
+  <script type="module" src="./js/wall-audio.js"></script>
+  <script type="module" src="./js/tastes.js"></script>
 </body>
 </html>

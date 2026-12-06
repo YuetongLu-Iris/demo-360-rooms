@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Dream room test</title>
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden}#hud{position:fixed;left:8px;bottom:8px;color:#fff;font:12px Outfit, sans-serif;opacity:.7;z-index:9}</style></head>
+<body class="room3d-page"><div id="hud">WASD / arrows: walk · drag: look · Q/E: turn · 1-4: morning/day/afternoon/night</div>
+<script type="module">
+import './js/dreamroom.js';
+const q = new URLSearchParams(location.search);
+window.dreamRoom.manual(true);
+window.dreamRoom.show(q.get('city') || 'paris');
+const T = { film: { q: 'Before Sunrise', art: 'https://upload.wikimedia.org/wikipedia/en/d/da/Before_Sunrise_poster.jpg' } };
+if (q.get('tastes') !== '0') setTimeout(() => {
+  window.dreamRoom.placeTaste('art', { q: 'Hokusai', art: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Tsunami_by_hokusai_19th_century.jpg/1200px-Tsunami_by_hokusai_19th_century.jpg' });
+  window.dreamRoom.placeTaste('book', { q: 'Demian', title: 'Demian', art: 'https://covers.openlibrary.org/b/id/12569297-L.jpg' });
+  window.dreamRoom.placeTaste('song', { q: 'Clair de Lune', art: 'https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/be/74/ef/be74ef9c-1a0b-b81f-fe2b-58f5e6a7c3bb/source/600x600bb.jpg' });
+  window.dreamRoom.placeTaste('film', { q: 'Before Sunrise', title: 'Before Sunrise' });
+}, 500);
+</script></body></html>

@@ -1,0 +1,14 @@
+# secrets
+.gemini-key
+*.key
+.env
+.env.*
+# local backups, test output, previews
+backup-*/
+assets/dream/backup/
+js/*.backup.js
+js/*.before-*.js
+preview/
+*.log
+.DS_Store
+__pycache__/

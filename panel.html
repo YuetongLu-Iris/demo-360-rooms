@@ -5,11 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Control panel · Dream Home</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./css/dream.css">
 </head>
 <body class="panel-page">
   <main class="panel">
     <header class="masthead">
       <div><p class="eyebrow">Dream Home Studio</p><p class="brand">A place of your own.</p></div>
+      <div class="music-controls" role="group" aria-label="AI soundtrack">
+        <div class="dock-group">
+          <button type="button" class="quiet" id="music-toggle">Start Music</button>
+          <button type="button" class="quiet" id="music-regenerate">Regenerate Music</button>
+        </div>
+        <p id="music-status" role="status"></p>
+      </div>
       <button type="button" class="quiet" id="reset">Reset / Attract</button>
     </header>
     <section class="panel-content" aria-labelledby="question">
@@ -70,5 +78,6 @@
     </footer>
   </main>
   <script type="module" src="./js/panel.js"></script>
+  <script type="module" src="./js/tastes.js"></script>
 </body>
 </html>
