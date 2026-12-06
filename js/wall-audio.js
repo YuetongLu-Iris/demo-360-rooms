@@ -39,8 +39,14 @@ function renderTrack(track) {
 function stop() {
   if (!playing) return;
   const now = audio.currentTime;
-  playing.gain.gain.cancelAndHoldAtTime(now);
-  playing.gain.gain.linearRampToValueAtTime(0, now + .12);
+  const gain = playing.gain.gain;
+  if (typeof gain.cancelAndHoldAtTime === 'function') gain.cancelAndHoldAtTime(now);
+  else {
+    const level = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(level, now);
+  }
+  gain.linearRampToValueAtTime(0, now + .12);
   playing.source.stop(now + .12);
   playing = null;
 }
