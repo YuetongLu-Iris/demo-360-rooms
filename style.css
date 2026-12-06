@@ -34,7 +34,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid #925a00; outline-offs
 .reveal h1 { font-family: var(--serif, "Instrument Serif", serif); font-size: 1.9em; margin: .12em 0; }
 #reveal-note { font-size: .76em; color: var(--quiet); overflow-wrap: anywhere; }
 #reveal-note:not(:empty) { margin-top: .3em; }
-#enable-turntable { position: absolute; z-index: 15; right: 2%; bottom: 5%; font-size: clamp(14px, 2.45vh, 52px); }
 .panel-page { background: radial-gradient(ellipse at 72% 0%, #ffedcd, transparent 55%), #f7f0e6; }
 .panel {
   height: 100%; width: 100%; padding: 2.3vh 4vw;

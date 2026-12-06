@@ -12,6 +12,7 @@ import { createTurntablePlayer } from './turntable.js';
 const page = document.body.classList.contains('wall-page') ? 'wall'
   : document.body.classList.contains('panel-page') ? 'panel'
   : document.querySelector('.pool.taste') ? 'history' : null;
+const previewFrame = window.frameElement;
 
 // Preview tool: wall.html?demo=ny|paris|tokyo|amalfi[&view=left|right][&phase=attract] shows that interior with sample tastes,
 // locally only (nothing is sent to the shared state).
@@ -346,14 +347,23 @@ const lookup = {
 const sig = s => JSON.stringify([s.tastes ?? null, s.selections, s.custom, s.phase, s.dreamCity ?? null, s.story ?? null]);
 const pick = (s, key) => s.custom?.[key] || option(key, s.selections?.[key])?.label || '';
 
+if ((page === 'wall' && !previewFrame?.matches('.preview-wall'))
+  || (page === 'panel' && previewFrame?.matches('.preview-panel'))) {
+  const audio = new Audio(); audio.loop = true; window.tzAudio = audio;
+  const playTurntable = createTurntablePlayer(audio, document);
+  sub(s => {
+    const step = s.routine?.step;
+    audio.volume = s.story?.movie ? .12 : .5;
+    playTurntable(step === 2 || (step !== 1 && s.story?.playing) ? s.tastes?.song?.preview : undefined);
+  });
+}
+
 /* ---------- wall: objects appear with a shimmer ---------- */
 if (page === 'wall') {
   const root = el('div', 'tz tz-wall');
   const film = el('div', 'tz-item tz-film'), song = el('div', 'tz-item tz-song'), book = el('div', 'tz-item tz-book'), word = el('div', 'tz-word');
   root.append(film, song, book, word);
   document.body.append(root);
-  const audio = new Audio(); audio.loop = true; audio.volume = .5; window.tzAudio = audio;
-  const playTurntable = createTurntablePlayer(audio, document.getElementById('enable-turntable'));
   const shown = {};
   const frame = (host, t, eyebrow) => {
     const f = el('div', 'tz-frame'); f.append(el('small', '', eyebrow), el('h3', '', t.title || t.q));
@@ -375,10 +385,6 @@ if (page === 'wall') {
       const disc = el('div', 'tz-disc'), lab = el('i'); if (t.song.art) lab.style.backgroundImage = `url("${t.song.art}")`; disc.append(lab);
       song.replaceChildren(tag, disc);
     });
-    // the song plays once the visitor puts the record on the turntable; it fades down for movie night
-    const step = s.routine?.step;
-    playTurntable(step === 2 || (step !== 1 && s.story?.playing) ? t.song?.preview : undefined);
-    audio.volume = s.story?.movie ? .12 : .5;
     const w = t.word?.q || '';
     if (shown.word !== w) { shown.word = w; word.classList.remove('on'); if (w) { word.replaceChildren(document.createTextNode(w.charAt(0).toUpperCase() + w.slice(1) + '.'), el('small', '', 'This life is yours')); void word.offsetWidth; word.classList.add('on'); } }
   });
@@ -965,12 +971,13 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     answers.replaceChildren(...list.map(o => { const b = button('', o.label); b.dataset.id = o.id; b.onclick = () => turn?.tap(o); return b; }));
   };
   const markChosen = id => { answers.classList.add('picked'); for (const b of answers.children) b.classList.toggle('chosen', b.dataset.id === id); dispatch({ type: 'aura-pick', id }); };
-  const askTurn = (s, i, { text = s.ask, share = true, onAnswer }) => {
+  const askTurn = (s, i, { text = s.ask, share = true, onAccept, onAnswer }) => {
     endTurn(); session += 1;
     const options = s.options || [];
     const finish = async (value, opt) => {
       if (!turn) return; const id = session; endTurn();
       if (opt) markChosen(opt.id);
+      onAccept?.();
       heard.textContent = `“${opt ? opt.label : value}”`; status.textContent = '';
       await new Promise(r => setTimeout(r, 1100));
       if (id === session) onAnswer(value, opt);
@@ -1023,7 +1030,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const FILMQ = { ...STEPS.find(x => x.kind === 'film'), ask: 'Which film tonight?' }, BOOKQ = { ...STEPS.find(x => x.kind === 'book'), ask: 'Which book tonight?' };
   const one = (kind, ask, label) => ({ kind, ask, options: [{ id: kind, label }] });
   let jid = 0, stepNo = 0;
-  const ask = s => new Promise(res => askTurn(s, 99, { onAnswer: (value, opt) => res({ value, opt }) })).then(r => { stepNo += 1; return r; });
+  const ask = (s, onAccept) => new Promise(res => askTurn(s, 99, { onAccept, onAnswer: (value, opt) => res({ value, opt }) })).then(r => { stepNo += 1; return r; });
   const beat = (text, ms = 2400) => new Promise(res => {
     endTurn(); session += 1; const id = session;
     capLine.textContent = text; renderAnswers([]); heard.textContent = ''; status.textContent = '';
@@ -1056,8 +1063,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     // 4. song: the sleeve goes on the record shelf, then the visitor puts it on the turntable
     r = await ask(SONGQ); if (!alive()) return;
     dispatch({ type: 'taste', kind: 'song', value: await getTaste('song', r.value) }); if (!alive()) return;
-    r = await ask(one('play', 'Put the record on the turntable?', 'Play it')); if (!alive()) return;
-    story({ playing: true });
+    r = await ask(one('play', 'Put the record on the turntable?', 'Play it'), () => story({ playing: true })); if (!alive()) return;
     if (!await beat('Now playing.', 2200) || !alive()) return;
     // 5. the star on the tree
     r = await ask(one('star', 'One last touch for the tree.', 'Place the star')); if (!alive()) return;

@@ -24,7 +24,9 @@ The wall needs hardware-accelerated WebGL 2. The panel works by touch or mouse; 
 
 ## Turntable
 
-Choose a song during Aura’s story and select **Play it**. If the song has a preview, it plays on the wall. If the browser blocks playback, click **Enable Turntable Sound** on the wall (including the wall inside the venue preview).
+Choose a song during Aura’s story and select **Play it**. If the song has a preview, it plays through the venue preview on one laptop or through the standalone wall computer in a multi-display setup. The standalone control panel does not play the song.
+
+For an unattended wall, check that Chrome’s **Site settings → Sound** is set to **Allow** for the site. That setting prevents muting but does not override autoplay restrictions. To guarantee playback without a click on the wall, launch the venue’s Chrome kiosk with `--autoplay-policy=no-user-gesture-required`.
 
 ## Artwork
 
