@@ -527,7 +527,7 @@ function storyStep(t, dt) {
   if (reading) { const on = Boolean(st.reading); reading.cup.visible = on; reading.light.intensity += ((on ? 5 : 0) - reading.light.intensity) * Math.min(1, dt * 3); reading.shadeM.emissiveIntensity = reading.light.intensity / 5 * 1.1; }
   if (has && st.lights === true && !storyApplied.lights) { storyApplied.lights = true; sparkle = Math.max(sparkle, 1); clickSound(); }
   if (has && st.lights === false) storyApplied.lights = false;
-  if (snow) { const on = Boolean(st.ending); snow.m.opacity += ((on ? .9 : 0) - snow.m.opacity) * Math.min(1, dt * .8); snow.p.visible = snow.m.opacity > .01;
+  if (snow) { const on = Boolean(st.ending || st.star); snow.m.opacity += ((on ? .9 : 0) - snow.m.opacity) * Math.min(1, dt * .8); snow.p.visible = snow.m.opacity > .01;
     if (snow.p.visible) { const P = snow.pos; for (let i = 0; i < snow.n; i++) { P[i * 3 + 1] -= dt * (.5 + (i % 7) * .08); P[i * 3] += Math.sin(t / 1300 + i) * dt * .12; if (P[i * 3 + 1] < -3) P[i * 3 + 1] = snow.H + 3; } snow.p.geometry.attributes.position.needsUpdate = true; } }
 }
 
