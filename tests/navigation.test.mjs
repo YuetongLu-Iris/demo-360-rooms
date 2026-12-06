@@ -28,6 +28,28 @@ test('a display catching up after missed updates finds the doorway rather than c
   assert.ok(Math.hypot(target.x - position.x, target.z - position.z) < .01);
 });
 
+test('extreme and nonfinite synced positions stay within bounds without extra collision work', () => {
+  const house = 'mansion';
+  const { width, depth } = houses[house];
+  const xLimit = width / 2 - .45;
+  const zLimit = depth / 2 - .45;
+  const started = performance.now();
+  const origin = { x: 0, z: 0 };
+  const extreme = { x: 1e9, z: -1e9 };
+  const invalid = { x: NaN, z: Infinity };
+  for (const position of [
+    travel(house, extreme, -1e9, 1e9),
+    travel(house, invalid, NaN, -Infinity),
+    followPosition(house, origin, extreme, 1),
+    followPosition(house, { x: -Infinity, z: NaN }, invalid, .15),
+  ]) {
+    assert.ok(Math.abs(position.x) <= xLimit && Math.abs(position.z) <= zLimit, JSON.stringify(position));
+  }
+  assert.ok(performance.now() - started < 1000, 'collision work must not scale with extreme coordinates');
+  assert.deepEqual(cameraPosition({ selections: { house }, position: extreme }, 0), { x: xLimit, z: -zLimit });
+  assert.deepEqual(cameraPosition({ selections: { house }, position: invalid }, 0), { x: 0, z: zLimit });
+});
+
 test('navigation carries position and view, holds pan, and preserves fixed-angle turns and room jumps', () => {
   const start = initialState(1000);
   const initial = cameraPosition(start, 0);
