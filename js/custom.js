@@ -36,7 +36,7 @@ const views = [
   [/\bseoul\b/i, 'metro', ['#a6cbea', '#f5e6ed'], '#a7b7c3', '#fff3ec'],
   [/\b(?:ocean|beach|coast(?:al)?|island|maui|sea)\b/i, 'coast', ['#95d2ea', '#faf0ce'], '#92c7ce', '#fff3d5'],
   [/\b(?:mountains?|alps|snow|lake|lakeside)\b/i, 'mountain', ['#a9c9ed', '#e9eff5'], '#aac9cc', '#f5f5ff'],
-  [/\b(?:forest(?![ -]+green\b)|woods|garden|treehouse)\b/i, 'forest', ['#acd1de', '#e4edca'], '#a6bf91', '#f8f3d8'],
+  [/\b(?:forest(?![ -]+green\b)|woods|garden|tree\s?house)\b/i, 'forest', ['#acd1de', '#e4edca'], '#a6bf91', '#f8f3d8'],
   [/\b(?:desert|canyon|sunset)\b/i, 'desert', ['#b8c9e5', '#ffd8ac'], '#e1b389', '#ffe8c8'],
 ];
 const viewNotes = {
@@ -131,6 +131,7 @@ function promptLocation(text) {
     }
   }
   const scenery = views.map(([pattern]) => text.match(pattern)).find(Boolean);
+  if (scenery && /\btree\s?house\b/i.test(scenery[0])) return { city: scenery[0], description: text };
   return scenery
     ? { city: scenery[0], description: text.slice(0, scenery.index) + ' ' + text.slice(scenery.index + scenery[0].length) }
     : { city: '', description: text };

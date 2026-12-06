@@ -98,6 +98,17 @@ test('0004: an explicit townhouse takes priority and a work studio does not sele
   assert.equal(apartment.spec.rooms.some(r => r.id === 'studio'), false);
 });
 
+test('a treehouse requested after furniture still selects the loft shell', () => {
+  for (const text of ['a piano and a treehouse', 'a piano and a tree house']) {
+    const state = apply(text);
+    assert.equal(preferredHouse(state), 'townhouse_loft');
+    const design = interpretCustomPreferences(state);
+    assert.equal(design.house.id, 'townhouse_loft');
+    assert.equal(design.city.scene, 'forest');
+    assert.deepEqual(design.spec.props.map(prop => prop.id), ['piano']);
+  }
+});
+
 test('a residential description after "in a" is not interpreted as a city', () => {
   for (const text of ['I want to live in a 3 bedroom condo', 'I want to live in a three-bedroom condo']) {
     const { spec, house } = interpretCustomPreferences(apply(text));
