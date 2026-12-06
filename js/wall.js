@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { assetURL, manifest } from './assets.js';
 import { houses, option, roomBounds, rooms } from './prompts.js';
 import { layout, roomCenter } from './layout.js';
+import { angleDelta, cameraPosition, DOOR_HALF_WIDTH, followPosition } from './navigation.js';
 import { publishCamera, sessionNow, subscribe } from './sync.js';
 import { cameraYaw } from './state.js';
 
@@ -162,7 +163,7 @@ function makeHome(id) {
   }
   if (family || loft || grand) box(g, loft ? m.metal : m.trim, w, loft ? .12 : .08, .12, 0, h * (grand ? .77 : .58), -d / 2);
   for (const x of [roomBounds(id, 'living')[0], roomBounds(id, 'living')[1]]) {
-    for (const n of [-1, 1]) box(g, m.wall, .2, h, d / 2 - 1.1, x, h / 2, n * (d / 4 + .55));
+    for (const n of [-1, 1]) box(g, m.wall, .2, h, d / 2 - DOOR_HALF_WIDTH, x, h / 2, n * (d / 4 + DOOR_HALF_WIDTH / 2));
     box(g, m.wall, .21, h - 2.55, 2.2, x, (h + 2.55) / 2, 0);
   }
   box(g, m.stone, w, .14, patio, 0, -.04, -d / 2 - patio / 2);
@@ -376,7 +377,8 @@ function updateScene() {
 
 let lastTime = performance.now();
 let lastPublish = 0;
-const keyYaw = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+let cameraHouse;
+let cameraRoom;
 function draw(time) {
   requestAnimationFrame(draw);
   if (!current || document.hidden) { lastTime = time; return; }
@@ -388,28 +390,29 @@ function draw(time) {
     else if (key === 'hemi') hemi.color.lerp(value, fade);
     else m[key].color.lerp(value, fade);
   }
-  const h = houses[shownHouse];
   const turn = cameraYaw(current, sessionNow());
-  const x = roomCenter(shownHouse, current.room);
-  const tx = x + Math.sin(turn) * .37;
-  const tz = h.depth * (current.room === 'living' ? .25 : .16) + Math.cos(turn) * .43;
-  const speed = 1 - Math.exp(-dt * 4.1);
-  if (camera.position.y === 0 || transition.classList.contains('visible')) camera.position.set(tx, 1.58, tz);
+  const position = cameraPosition(current, turn, shownHouse);
+  const speed = 1 - Math.exp(-dt * (current.position ? 15 : 4.1));
+  if (cameraHouse !== shownHouse || (!current.position && cameraRoom !== current.room)) camera.position.set(position.x, 1.58, position.z);
   else {
-    camera.position.x += (tx - camera.position.x) * speed;
-    camera.position.z += (tz - camera.position.z) * speed;
+    const { x, z } = followPosition(shownHouse, camera.position, position, speed);
+    camera.position.set(x, 1.58, z);
   }
-  camera.rotation.y += keyYaw(turn - camera.rotation.y) * speed;
+  cameraHouse = shownHouse;
+  cameraRoom = current.room;
+  camera.rotation.y += angleDelta(turn - camera.rotation.y) * speed;
   camera.rotation.x += (current.pitch - .045 - camera.rotation.x) * speed;
   renderer.render(scene, camera);
-  if (time - lastPublish > 115) {
+  if (!current.position && time - lastPublish > 115) {
     lastPublish = time;
     publishCamera({ house: shownHouse, room: current.room, x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, preview: window.parent !== window });
   }
 }
 renderer.shadowMap.autoUpdate = false;
 subscribe(state => {
+  const previous = current;
   current = state;
+  if (previous && previous.phase === state.phase && Object.keys(state.selections).every(key => previous.selections[key] === state.selections[key])) return;
   setTargets();
   updateScene();
   const names = Object.entries(state.selections).map(([key, value]) => [key, option(key, value).label]);

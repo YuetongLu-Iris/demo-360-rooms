@@ -4,7 +4,11 @@ import { subscribe } from './sync.js';
 
 const $ = id => document.getElementById(id);
 let revision = 0;
+let previous;
 subscribe(async state => {
+  if (previous && previous.phase === state.phase && previous.step === state.step
+    && prompts.every(({ key }) => previous.selections[key] === state.selections[key])) return;
+  previous = state;
   const current = ++revision;
   const p = prompts[state.step];
   const revealed = state.phase === 'reveal';

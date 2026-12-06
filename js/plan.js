@@ -1,5 +1,6 @@
 import { houses, option, roomBounds, rooms } from './prompts.js';
-import { layout, roomCenter } from './layout.js';
+import { layout } from './layout.js';
+import { angleDelta, cameraPosition, DOOR_HALF_WIDTH, followPosition } from './navigation.js';
 import { cameraInputKey, cameraYaw } from './state.js';
 import { CAMERA_POSE_TTL_MS, sessionNow, subscribe, subscribeCamera } from './sync.js';
 
@@ -9,13 +10,15 @@ let state;
 let camera;
 let cameraExpiry;
 let fallbackTick;
+let displayed;
+let lastFrame;
 let queued = false;
 function schedule() {
   if (queued) return;
   queued = true;
-  requestAnimationFrame(() => { queued = false; draw(); });
+  requestAnimationFrame(time => { queued = false; draw(time); });
 }
-function draw() {
+function draw(time) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (!state || !w || !h) return;
@@ -61,8 +64,8 @@ function draw() {
     ctx.fillStyle = '#342a25';
     ctx.fillText(label, X((left + right) / 2), Z(depth / 2 + .85));
     if (key !== 'kitchen') {
-      line(right, -depth / 2, right, -1.1, accent, .22);
-      line(right, 1.1, right, depth / 2, accent, .22);
+      line(right, -depth / 2, right, -DOOR_HALF_WIDTH, accent, .22);
+      line(right, DOOR_HALF_WIDTH, right, depth / 2, accent, .22);
     }
   }
   for (const f of layout(house)) {
@@ -82,11 +85,25 @@ function draw() {
   ctx.lineWidth = s * .18;
   ctx.strokeRect(X(-width / 2), Z(-depth / 2), width * s, depth * s);
   line(-width / 2, -depth / 2, width / 2, -depth / 2, '#649aaa', .16);
-  const live = camera?.house === house && camera.room === state.room
+  const live = !state.position && camera?.house === house && camera.room === state.room
     && camera.inputKey === cameraInputKey(state) && performance.now() - camera.received < CAMERA_POSE_TTL_MS;
   clearTimeout(fallbackTick);
-  if (!live && state.autoPan) fallbackTick = setTimeout(schedule, 115);
-  const pose = live ? camera : { x: roomCenter(house, state.room), z: 0, yaw: cameraYaw(state, sessionNow()) };
+  const yaw = cameraYaw(state, sessionNow());
+  const goal = live ? camera : { ...cameraPosition(state, yaw), yaw };
+  if (!state.position || displayed?.house !== house || !Number.isFinite(time)) displayed = { ...goal, house };
+  else {
+    const dt = Math.min(time - lastFrame, 50);
+    const speed = 1 - Math.exp(-dt * .015);
+    const delta = angleDelta(yaw - displayed.yaw);
+    if (Math.hypot(goal.x - displayed.x, goal.z - displayed.z) > .012 || Math.abs(delta) > .002) {
+      const { x, z } = followPosition(house, displayed, goal, speed);
+      if (Math.hypot(x - displayed.x, z - displayed.z) > .001 || Math.abs(delta) > .002) schedule();
+      displayed = { x, z, yaw: displayed.yaw + delta * speed, house };
+    } else displayed = { ...goal, house };
+  }
+  lastFrame = time;
+  if (!queued && !live && state.autoPan && !state.fixedAngle) fallbackTick = setTimeout(schedule, 115);
+  const pose = displayed;
   const angle = -pose.yaw - Math.PI / 2;
   const px = X(pose.x);
   const pz = Z(pose.z);
@@ -102,9 +119,10 @@ function draw() {
   ctx.fill();
 }
 subscribe(next => {
+  const previous = state;
   state = next;
-  document.getElementById('plan-title').textContent = option('house', state.selections.house).label;
-  document.getElementById('plan-label').textContent = `Wall camera · ${rooms[state.room]}`;
+  if (previous?.selections.house !== state.selections.house) document.getElementById('plan-title').textContent = option('house', state.selections.house).label;
+  if (previous?.room !== state.room) document.getElementById('plan-label').textContent = `Wall camera · ${rooms[state.room]}`;
   schedule();
 });
 subscribeCamera(next => {
