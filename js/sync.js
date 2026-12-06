@@ -18,9 +18,10 @@ const eventsURL = new URL('../api/events', import.meta.url);
 stateURL.searchParams.set('room', room);
 eventsURL.searchParams.set('room', room);
 const embedded = window.parent && window.parent !== window && new URLSearchParams(window.location.search).has('embedded');
-let connecting = !embedded && typeof EventSource === 'function';
+let connecting = !embedded;
 let previewRelay = false;
 let network = false;
+let staticRelay;
 let queuedActions = [];
 let unsentState = null;
 let stateTimer = null;
@@ -49,12 +50,14 @@ function accept(next, authoritative = false) {
 }
 function acceptCamera(next) {
   if (next.revision <= (receivedPoses.get(next.origin) ?? 0)) return;
+  if (!receivedPoses.has(next.origin) && receivedPoses.size >= 64) receivedPoses.delete(receivedPoses.keys().next().value);
   receivedPoses.set(next.origin, next.revision);
   const now = performance.now();
   const age = next.ageMs ?? 0;
   if (age >= CAMERA_POSE_TTL_MS || (next.preview && camera && !camera.preview && now - camera.received < CAMERA_POSE_TTL_MS)) return;
   camera = { ...next, received: now - age };
   for (const listener of cameraListeners) listener(camera);
+  return true;
 }
 function useServerClock(offset) {
   clock.setOffset(offset);
@@ -70,11 +73,16 @@ channel?.addEventListener('message', ({ data }) => {
     accept(data.snapshot);
     if (previewRelay && data.relay) {
       if (network) sendState(data.snapshot, data.relay.action.type === 'navigate');
+      else if (staticRelay && data.snapshot.version === snapshot.version && data.snapshot.origin === snapshot.origin) {
+        publishStaticState(data.snapshot, data.relay.action.type === 'navigate');
+      }
       else if (connecting) queuedActions.push(data.relay);
     }
   } else if (data?.kind === 'camera') {
     acceptCamera(data.camera);
     if (previewRelay && data.relay) sendPose(data.camera);
+  } else if (data?.kind === 'static-state') {
+    accept(data.snapshot);
   } else if (data?.kind === 'server-state') {
     accept(data.snapshot, embedded && data.authoritative);
   } else if (data?.kind === 'clock-request') {
@@ -101,10 +109,12 @@ export function subscribeCamera(listener) {
 export function dispatch(action) {
   accept(read());
   const now = clock.localNow();
-  const next = { ...snapshot, version: snapshot.version + 1, origin, state: reduce(snapshot.state, action, sessionNow(now)) };
+  const version = staticRelay ? staticVersion(snapshot.version + 1, now) : snapshot.version + 1;
+  const next = { ...snapshot, version, origin, state: reduce(snapshot.state, action, sessionNow(now)) };
   channel?.postMessage({ kind: 'state', snapshot: next, relay: embedded ? { action, now } : null });
   accept(next);
   if (network) sendState(next, action.type === 'navigate');
+  else if (staticRelay) publishStaticState(next, action.type === 'navigate');
   else if (connecting) queuedActions.push({ action, now });
 }
 export function publishCamera(pose) {
@@ -113,6 +123,10 @@ export function publishCamera(pose) {
   sendPose(camera);
 }
 function sendPose(camera) {
+  if (staticRelay) {
+    staticRelay.publishPose(camera);
+    return;
+  }
   if (!network || poseInFlight) return;
   poseInFlight = true;
   post('pose', camera).catch(() => {}).finally(() => { poseInFlight = false; });
@@ -155,10 +169,39 @@ async function flushState() {
     if (unsentState && unsentState !== next) sendState(unsentState, true);
   }
 }
+const staticVersion = (version, now = clock.localNow()) => Math.max(version, Math.trunc(now) * 1000);
+function publishStaticState(next, moving) {
+  const version = staticVersion(next.version);
+  if (version > next.version) {
+    next = { ...next, version };
+    accept(next);
+    channel?.postMessage({ kind: 'static-state', snapshot: next });
+  }
+  staticRelay.publishState(next, moving);
+}
+
+async function connectStatic() {
+  if (!window.isSecureContext || typeof WebSocket !== 'function') return;
+  const { startStaticSync } = await import('./static-sync.js');
+  staticRelay = startStaticSync({
+    deployment: new URL('../', import.meta.url).href, room,
+    onState(next) {
+      if (accept(next)) channel?.postMessage({ kind: 'static-state', snapshot: next });
+    },
+    onPose(pose) {
+      if (acceptCamera(pose)) channel?.postMessage({ kind: 'camera', camera: pose });
+    },
+  });
+  if (queuedActions.length) publishStaticState(snapshot);
+}
 async function connect() {
   try {
     const capability = await fetch(new URL('../assets/manifest.json', import.meta.url), { method: 'HEAD', cache: 'no-store' });
-    if (capability.headers.get('X-Dream-Home-Sync') !== 'sse') return;
+    if (capability.headers.get('X-Dream-Home-Sync') !== 'sse') {
+      await connectStatic();
+      return;
+    }
+    if (typeof EventSource !== 'function') return;
     const sentAt = clock.localNow();
     const response = await fetch(stateURL, { cache: 'no-store' });
     const receivedAt = clock.localNow();
