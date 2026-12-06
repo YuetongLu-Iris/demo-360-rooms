@@ -493,17 +493,18 @@ const clickSound = () => projectorClick();
 function storyStep(t, dt) {
   const st = state?.story || {}, has = Boolean(state?.story);
   // the light switch: dark arrival, burst on, snap off for movie night
-  const target = st.lights === false ? 0 : st.movie && !st.ending ? .1 : 1;
+  const blackout = has && st.lights === false; // arrival: pitch black, only the city outside
+  const target = blackout ? 0 : st.movie && !st.ending ? .06 : .22; // lit = the moody dim look
   roomK += (target - roomK) * Math.min(1, dt * (target > roomK ? 4.5 : 7));
   if (Math.abs(target - roomK) < .002) roomK = target;
-  sun.intensity = (sun.userData.i ?? sun.intensity) * .5;
-  hemi.intensity = (hemi.userData.i ?? hemi.intensity) * (.04 + .1 * roomK);
+  sun.intensity = (sun.userData.i ?? sun.intensity) * (blackout ? 0 : .5);
+  hemi.intensity = (hemi.userData.i ?? hemi.intensity) * (blackout ? 0 : .04 + .1 * roomK);
   bounce.intensity = .5 * roomK;
-  for (const l of lamps) l.intensity = (l.userData.i ?? l.intensity) * roomK * 1.25 * (l === chand?.light ? 1 + sparkle * .6 : 1) * (l.userData.flicker ? .85 + .15 * Math.sin(t / 70 + l.position.x * 9) * Math.sin(t / 37) : 1);
-  for (const h of halos) h.material.opacity = h.userData.o * Math.min(1, roomK * 1.3);
-  if (roomK !== lastRoomK) { lastRoomK = roomK; for (const m of glowMats) m.emissiveIntensity = m.userData.base * roomK; for (const m of envMats) m.envMapIntensity = m.userData.env * (.03 + .18 * roomK); }
-  if (chand) chand.bulbMat.emissiveIntensity = 2.4 * Math.min(1, roomK * 1.4) + sparkle * 2;
-  candlesOn = roomK > .3 || (st.movie && st.lights !== false);
+  for (const l of lamps) l.intensity = (l.userData.i ?? l.intensity) * roomK * 1.25 * (l === chand?.light ? 2.6 + sparkle * .6 : 1) * (l.userData.flicker ? .85 + .15 * Math.sin(t / 70 + l.position.x * 9) * Math.sin(t / 37) : 1);
+  for (const h of halos) h.material.opacity = h.userData.o * Math.min(1, roomK * 4);
+  if (roomK !== lastRoomK) { lastRoomK = roomK; for (const m of glowMats) m.emissiveIntensity = m.userData.base * Math.min(1, roomK * 4); for (const m of envMats) m.envMapIntensity = m.userData.env * (.03 + .18 * roomK); }
+  if (chand) chand.bulbMat.emissiveIntensity = 2.4 * Math.min(1, roomK * 5) + sparkle * 2;
+  candlesOn = !blackout;
   // the star: hidden until the visitor places it, then it flies up and lands on the top
   const S = slots.star;
   if (S) {
@@ -516,7 +517,7 @@ function storyStep(t, dt) {
     S.glow.material.opacity = .65 + .35 * Math.sin(t / 300) * .5 + sparkle * .3;
   }
   sparkle = Math.max(0, sparkle - dt * .5);
-  fairyK = (has && st.lights === false ? 0 : 1) * (.25 + .75 * Math.max(roomK, st.movie ? .6 : 0)) * ((!has || st.star) ? 1.2 : .9) * (1 + sparkle * .9);
+  fairyK = (blackout ? 0 : 1) * .9 * ((!has || st.star) ? 1.2 : .9) * (1 + sparkle * .9);
   // the record goes on the turntable when the visitor presses Play it
   const lab = slots.label?.mesh, recordPlaced = typeof st.playing === 'boolean';
   if (lab) lab.visible = !has || recordPlaced;
@@ -526,7 +527,7 @@ function storyStep(t, dt) {
   if (reading) { const on = Boolean(st.reading); reading.cup.visible = on; reading.light.intensity += ((on ? 5 : 0) - reading.light.intensity) * Math.min(1, dt * 3); reading.shadeM.emissiveIntensity = reading.light.intensity / 5 * 1.1; }
   if (has && st.lights === true && !storyApplied.lights) { storyApplied.lights = true; sparkle = Math.max(sparkle, 1); clickSound(); }
   if (has && st.lights === false) storyApplied.lights = false;
-  if (snow) { const on = Boolean(st.ending); snow.m.opacity += ((on ? .9 : 0) - snow.m.opacity) * Math.min(1, dt * .8); snow.p.visible = snow.m.opacity > .01;
+  if (snow) { const on = Boolean(st.ending || st.star); snow.m.opacity += ((on ? .9 : 0) - snow.m.opacity) * Math.min(1, dt * .8); snow.p.visible = snow.m.opacity > .01;
     if (snow.p.visible) { const P = snow.pos; for (let i = 0; i < snow.n; i++) { P[i * 3 + 1] -= dt * (.5 + (i % 7) * .08); P[i * 3] += Math.sin(t / 1300 + i) * dt * .12; if (P[i * 3 + 1] < -3) P[i * 3 + 1] = snow.H + 3; } snow.p.geometry.attributes.position.needsUpdate = true; } }
 }
 

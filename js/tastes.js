@@ -457,7 +457,7 @@ if (page === 'wall') {
   // The owner's 3D void (void.html: glass tile wall, Aura orb, frequency ring, glass capsule) as a transparent frame
   // above the scene images and below the taste objects, captions and tint. The CSS void above stays as the fallback
   // if the frame does not say "void-ready" within 4 seconds.
-  const vframe = el('iframe', 'tz-vframe'); vframe.src = './void.html'; vframe.title = ''; vframe.setAttribute('aria-hidden', 'true'); vframe.tabIndex = -1;
+  const vframe = el('iframe', 'tz-vframe'); vframe.src = './void.html?v=final7'; vframe.title = ''; vframe.setAttribute('aria-hidden', 'true'); vframe.tabIndex = -1;
   document.body.append(vframe);
   let frameOn = false, frameSent = { text: null, open: null, ans: null, q: null };
   const toFrame = msg => { try { vframe.contentWindow?.postMessage(msg, '*'); } catch {} };
@@ -781,20 +781,21 @@ if (page === 'wall') {
     voidEl.classList.toggle('gone', !inVoid); presence.classList.toggle('corner', !inVoid);
     { // drive the 3D void frame
       const auraLine = typeof s.aura === 'string' ? s.aura : '';
-      const line = auraLine || (s.phase === 'attract' ? 'Create a home of your taste!' : '');
+      const line = auraLine || (s.phase === 'attract' ? 'Enjoy Christmas in Your Dream City.' : '');
       const ans = JSON.stringify([s.selections ?? null, s.custom ?? null, s.tastes ?? null]);
       document.body.classList.toggle('tz-in-void', inVoid);
       if (frameOn) {
         if (frameSent.open !== !inVoid) { toFrame({ type: inVoid ? 'reset' : 'dissolve', instant: frameSent.open === null }); frameSent.open = !inVoid; }
         if (frameSent.text !== line) { toFrame({ type: 'aura', text: line }); frameSent.text = line; }
-        const options = s.phase === 'attract' ? [] : (s.auraQ?.options ?? []), chosen = s.auraQ?.chosen ?? null, qk = JSON.stringify([options, chosen]);
-        if (frameSent.q !== qk) { toFrame({ type: 'opts', options, chosen }); frameSent.q = qk; }
+        const question = s.phase === 'attract' ? null : s.auraQ;
+        const { options = [], chosen = null, kind } = question || {}, qk = JSON.stringify([options, chosen, kind]);
+        if (frameSent.q !== qk) { toFrame({ type: 'opts', options, chosen, kind }); frameSent.q = qk; }
         if (frameSent.ans !== null && frameSent.ans !== ans && s.phase !== 'attract') toFrame({ type: 'pulse' });
       }
       frameSent.ans = ans;
     }
     const aura = typeof s.aura === 'string' ? s.aura : '';
-    let text = aura || (s.phase === 'attract' ? 'Create a home of your taste!' : '');
+    let text = aura || (s.phase === 'attract' ? 'Enjoy Christmas in Your Dream City.' : '');
     if (bigText && text === bigText) text = '';
     if (aura !== spokenAura) { spokenAura = aura; if (aura) speakUntil = performance.now() + aura.length * 65; }
     if (text === shownText && inVoid === shownInk) return;
@@ -817,7 +818,7 @@ if (page === 'panel') {
     { kind: 'reveal' },
     // time of day removed: the home is always at night
     { kind: 'film', ask: 'A film you love?', options: opts(['Amélie', 'Lost in Translation', 'Before Sunrise', 'La La Land']) },
-    { kind: 'song', ask: auraLines.song, options: opts(['Clair de Lune', 'Fly Me to the Moon', 'Plastic Love', 'La Vie en Rose']) },
+    { kind: 'song', ask: auraLines.song, options: opts(['All I Want for Christmas Is You', 'Last Christmas', 'White Christmas', 'The Christmas Song']) },
     { kind: 'book', ask: 'A book you keep close?', options: opts(['The Little Prince', 'Norwegian Wood', 'Demian', 'The Great Gatsby']) },
     { kind: 'art', ask: auraLines.art, options: opts(['Mark Rothko', 'Claude Monet', 'Hokusai', "Georgia O'Keeffe"]) },
     { kind: 'word', ask: 'One word for this life?', options: opts(['Calm', 'Free', 'Radiant', 'Home']) },
@@ -1159,7 +1160,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     jid += 1; endTurn(); session += 1; synth?.cancel(); stop();
     questionHistory.length = 0;
     back.hidden = true;
-    capLine.textContent = 'Create a home of your taste!'; heard.textContent = ''; status.textContent = ''; skipLink.hidden = true;
+    capLine.textContent = 'Enjoy Christmas in Your Dream City.'; heard.textContent = ''; status.textContent = ''; skipLink.hidden = true;
     renderAnswers([]); const b = button('tz-begin', 'Begin'); b.onclick = startJourney; answers.append(b);
   };
   const startJourney = () => {

@@ -77,10 +77,18 @@ body.void{background-color:#FBFAF7}
   box-shadow:inset 0 1px 1px rgba(255,255,255,1),0 0 4cqh rgba(255,255,255,.9),0 0 9cqh rgba(160,190,255,.55),0 2cqh 5cqh -1cqh rgba(16,18,32,var(--lg-shadow))}
 .wall.inworld .opt{text-shadow:0 .2cqh 1.2cqh rgba(0,0,0,.35)}
 @media(prefers-reduced-motion:reduce){.lume i,.opt{animation:none}}
+/* opening + city question: a night preview of each city, no white floor */
+.cities{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);background:#07080c;opacity:0;pointer-events:none;transition:opacity 2s ease;z-index:1}
+.cities figure{margin:0;position:relative;background:center/cover no-repeat;filter:brightness(.78)}
+.cities figure+figure{border-left:.3cqh solid #07080c}
+.cities figcaption{position:absolute;left:0;right:0;bottom:6cqh;text-align:center;color:#fff5e3;font:400 6cqh/1 'Instrument Serif',serif;text-shadow:0 .3cqh 2cqh rgba(0,0,0,.8)}
+.stack{z-index:2}
+.wall.city-choice:not(.inworld) .cities{opacity:1}
 </style>
 </head>
 <body class="void">
 <div class="wall" id="wall">
+<div class="cities"><figure style="background-image:url(assets/cities/paris.jpg)"><figcaption>Paris</figcaption></figure><figure style="background-image:url(assets/cities/ny.jpg)"><figcaption>New York</figcaption></figure><figure style="background-image:url(assets/cities/tokyo.jpg)"><figcaption>Tokyo</figcaption></figure><figure style="background-image:url(assets/cities/amalfi.jpg)"><figcaption>Amalfi</figcaption></figure></div>
 <div class="stack"><div class="say" id="say"></div>
 <div class="opts" id="opts"></div></div>
 <div class="flash" id="flash"></div>
@@ -209,9 +217,8 @@ const LIVES=[['Penthouse','tokyo','win','golden'],['Atelier','paris','arch','gol
 const atlas=document.createElement('canvas');atlas.width=2048;atlas.height=1024;
 const livesTex=new THREE.CanvasTexture(atlas);livesTex.colorSpace=THREE.SRGBColorSpace;livesTex.anisotropy=4;
 function paintAtlas(){const c=atlas.getContext('2d');LIVES.forEach(([home,key,fr,tod],i)=>{const x=(i%8)*256,y=Math.floor(i/8)*256;c.save();c.translate(x,y);c.beginPath();c.rect(0,0,256,256);c.clip();
- paintPlace(c,256,256,key,tod,i*131+7);frame(c,256,256,fr);
- const g=c.createLinearGradient(0,176,0,256);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(10,10,20,.62)');c.fillStyle=g;c.fillRect(0,176,256,80);
- c.fillStyle='#fff';c.font='600 22px "Outfit", sans-serif';c.fillText(home,14,226);c.font='400 15px "Outfit", sans-serif';c.fillStyle='rgba(255,255,255,.85)';c.fillText(PLACES[key][0].replace(/^the /,'').replace(/^\w/,m=>m.toUpperCase()),14,245);c.restore()});livesTex.needsUpdate=true}
+ {const g=c.createLinearGradient(0,0,256,256);g.addColorStop(0,'#f6f3fd');g.addColorStop(.5,'#eaf2fb');g.addColorStop(1,'#fbeff5');c.fillStyle=g;c.fillRect(0,0,256,256);} // plain hologram glass: no pictures, no labels
+ c.restore()});livesTex.needsUpdate=true}
 paintAtlas();document.fonts?.ready?.then(paintAtlas); // repaint once Outfit has loaded
 
 /* ---------- the void room ---------- */
@@ -281,7 +288,7 @@ function dissolve(instant){if(dissolved)return;dissolved=true;cornerTo=1;wall.cl
 function reset(){dissolved=false;cornerTo=0;mixT=-1;glassU.uMix.value=0;wall.classList.remove('inworld');document.body.classList.add('void');glassU.uPulse.value=1}
 addEventListener('message',e=>{const m=e.data;if(!m||typeof m!=='object')return;
  if(m.type==='aura')setLine(m.text);
- else if(m.type==='opts')setOpts(m.options,m.chosen);
+ else if(m.type==='opts'){wall.classList.toggle('city-choice',m.kind==='city');setOpts(m.options,m.chosen)}
  else if(m.type==='pulse'){glassU.uPulse.value=1;flash()}
  else if(m.type==='dissolve')dissolve(!!m.instant);
  else if(m.type==='reset')reset()});

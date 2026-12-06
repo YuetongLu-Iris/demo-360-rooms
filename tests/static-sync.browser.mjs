@@ -72,13 +72,16 @@ async function previewNarration() {
   for (let i = 0; i < 800; i++) wave.writeInt16LE(Math.round(Math.sin(i * Math.PI * .11) * 4000), 44 + i * 2);
   const preview = await page(null, '', previewRoom, `
     window.auraCitySpeech = [];
+    window.songSearches = [];
     const originalFetch = window.fetch;
-    window.fetch = (url, ...args) => String(url).startsWith('https://itunes.apple.com/search?media=music')
-      ? Promise.resolve(Response.json({ results: [{
-          trackName: 'Test record',
-          previewUrl: 'data:audio/wav;base64,${wave.toString('base64')}',
-        }] }))
-      : originalFetch(url, ...args);
+    window.fetch = (url, ...args) => {
+      if (!String(url).startsWith('https://itunes.apple.com/search?media=music')) return originalFetch(url, ...args);
+      songSearches.push(url);
+      return Promise.resolve(Response.json({ results: [{
+        trackName: 'Test record',
+        previewUrl: 'data:audio/wav;base64,${wave.toString('base64')}',
+      }] }));
+    };
     Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {
       constructor(text) { this.text = text; }
     } });
@@ -128,6 +131,9 @@ async function previewNarration() {
     && !!${panel}.document.querySelector('.tz-answers [data-id=paris]')`),
     'static preview canceled the city prompt instead of keeping the journey active');
   console.log('Static venue preview: Begin kept the city question and its system-voice narration active');
+  assert.equal(await preview.evalJS(`${panel}.document.querySelector('.tz-talk').checkVisibility()`), true, 'Record is visible');
+  await eventually(() => preview.evalJS(`${wall}.document.querySelector('.tz-vframe')?.contentDocument
+    ?.querySelectorAll('.city-choice .cities figure').length === 4`), 'wall city previews did not render');
   assert.equal(await preview.evalJS(`${back}.checkVisibility()`), true, 'Back is visible at the first question');
   assert.equal(await preview.evalJS(`${back}.disabled`), true, 'Back has nowhere to go at the first question');
 
@@ -182,9 +188,23 @@ async function previewNarration() {
   console.log('Static venue preview: Back returned lights to city, then canvas to lights while preserving the new city on the wall and late pool');
   await select('lights');
   await skip('mark-rothko');
-  await select('clair-de-lune');
+  assert.deepEqual(await preview.evalJS(`[${panel}.songSearches.length, ${panel}.tzAudio.paused]`), [0, true],
+    'turning on the lights unexpectedly requested or started a song');
+  await select('last-christmas');
+  await eventually(() => preview.evalJS(`!!${panel}.document.querySelector(${JSON.stringify(answers('play'))})`), 'Play it was not shown');
+  assert.deepEqual(await preview.evalJS(`[${panel}.songSearches.length, ${panel}.tzAudio.paused]`), [1, true],
+    'choosing a Christmas song unexpectedly started it');
   await touchButton(answers('play'), answers('play'), 'Play it was not touchable', 1);
   await eventually(() => preview.evalJS(`${panel}.tzAudio?.currentTime > 0 && !${panel}.tzAudio.paused`), 'Play it did not start the song fixture');
+  const toggle = '.tz-song-toggle';
+  const songToggle = `${panel}.document.querySelector('${toggle}')`;
+  await touchButton(toggle, answers('star'), 'Stop song was not touchable', 1);
+  await eventually(() => preview.evalJS(`${songToggle}.textContent === 'Start song' && !backWallState.story.playing
+    && ${panel}.tzAudio.paused`), 'Stop song did not pause playback');
+  await touchButton(toggle, answers('star'), 'Start song was not touchable', 1);
+  await eventually(() => preview.evalJS(`${songToggle}.textContent === 'Stop song' && backWallState.story.playing
+    && !${panel}.tzAudio.paused`), 'Start song did not resume playback');
+  console.log('Static venue preview: lights and song selection did not autoplay; Play it, Stop song and Start song controlled playback');
   const currentLook = await preview.evalJS(`(async () => {
     const { dispatch, subscribe } = await ${panel}.eval("import('./js/sync.js')");
     dispatch({ type: 'turn', yaw: .66, pitch: -.27 });
@@ -201,8 +221,17 @@ async function previewNarration() {
   await eventually(() => preview.evalJS(`backWallState?.auraQ?.kind === 'song' && !backWallState.tastes?.song && ${panel}.tzAudio.paused`),
     'Back to the song question did not clear the old song choice and stop playback');
   console.log('Static venue preview: Back kept the wall look and active playback, then stopped playback when it cleared the song');
-  await skip('clair-de-lune');
+  await skip('last-christmas');
+  const snowVisible = `(() => {
+    let snow;
+    ${wall}.dreamRoom?.scene.traverse(o => { if (o.isPoints && o.geometry.attributes.position.count === 1800) snow = o; });
+    return snow?.visible;
+  })()`;
+  await eventually(() => preview.evalJS(`(${snowVisible}) === false`), 'snow was not hidden before placing the star');
   await select('star');
+  await eventually(() => preview.evalJS(`backWallState?.story?.star && !backWallState.story.ending && ${snowVisible}`),
+    'placing the star did not start snow before the ending');
+  console.log('Static venue preview: placing the star started snow before the ending');
   await select('movie');
   await skip('am-lie');
   await select('yes');
