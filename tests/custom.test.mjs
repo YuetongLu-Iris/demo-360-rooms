@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { isEditingText } from '../js/controls.js';
 import { CUSTOM_LIMIT, interpretCustomPreferences, parseDreamPrompt, preferredHouse, promptTags, suiteLabel } from '../js/custom.js';
 import { customFeatures, generatedPlan, petPositions, roomCenter } from '../js/layout.js';
+import { houses } from '../js/prompts.js';
 import { initialState, reduce } from '../js/state.js';
 import { interpretTranscript } from '../js/voice.js';
 
@@ -116,6 +117,17 @@ test('0008: New York City and NYC use the built-in New York skyline', () => {
     assert.equal(city.scene, undefined);
     assert.equal(city.note, 'A Manhattan skyline above a green park.');
   }
+});
+
+test('0007: the requested pool occupies the balcony only, not an annex room', () => {
+  const { house, spec } = interpretCustomPreferences(apply('a condo with a pool'));
+  const floor = generatedPlan(house.id, spec);
+  assert.equal(floor.rooms.some(room => room.id === 'pool' || room.label === 'Pool'), false);
+  const pools = customFeatures(house.id, spec).filter(feature => feature.id === 'pool');
+  assert.equal(pools.length, 1);
+  const { depth, patio } = houses[house.id];
+  assert.ok(pools[0].z + pools[0].d / 2 < -depth / 2);
+  assert.ok(pools[0].z - pools[0].d / 2 > -depth / 2 - patio);
 });
 
 test('the floor plan lays out all requested bedrooms, bathrooms, and specialty rooms', () => {
