@@ -22,15 +22,9 @@ On static HTTPS hosting such as GitHub Pages, the app uses public MQTT-over-WebS
 
 The wall needs hardware-accelerated WebGL 2. The panel works by touch or mouse; **Tap to Speak** requires browser speech support and mic permission on localhost or HTTPS. Use localhost for the panel on the server computer, or HTTPS for voice on a remote panel. Your browser may use an online speech service, so offline operation and permission failures fall back to touch. Test the microphone and the native wall resolution at the venue. Webcam gestures are not part of this version.
 
-## AI soundtrack
+## Turntable
 
-Use **Start Music** on the panel at any stage. In the venue preview, that click also enables playback on your device. If a different controller starts music, click **Enable Sound** on the preview panel to listen there. When using separate displays, click **Enable Sound on This Wall** on the standalone wall connected to the speakers; the standalone control panel does not play audio. Changing the house, city, palette or a musical cue crossfades to the new soundtrack; stopped music stays quiet. **Regenerate Music** makes a new variation in the same style. Resetting turns music off.
-
-The local music director pairs New York with Broadway swing jazz, Paris with musette waltz, Tokyo with city pop, Los Angeles with neo-soul, Miami and coastal settings with bossa nova, Lisbon with acoustic fado, and San Francisco with lo-fi. House type and palette shape the register, tempo, and warmth. Use the same prompt bar to guide the sound, for example **“a loft in New York with upbeat swing”** or **“a villa in Paris at golden hour with solo piano.”** Explicit genres override the location; moods and instruments adapt the arrangement.
-
-The director reads free-form house, location, and palette descriptions, not just the preset cards. Try **“jazzy lo-fi with electric piano,” “a rainy night in London,” “’80s synthwave with bells,”** or **“an epic cinematic score with strings and brass.”** The library includes classical, ambient, rock, folk, reggae, salsa, hip-hop, funk, blues, house, techno, chiptune, gospel, K-pop, flamenco, Celtic and Middle Eastern-inspired arrangements. The last named style sets the groove; another named style can contribute tempo and instrumental accents. If an explicitly requested style is unfamiliar, the director picks the closest arrangement it can make from the other cues and labels it as an approximation.
-
-The soundtrack is composed and synthesized locally with Web Audio. City pop and lo-fi use the bundled neural melody model trained on original melodies, constrained to the arrangement’s chords. No keys, downloads, or internet access are needed. Run `python3 train_music.py` only if you want to retrain the model.
+Choose a song during Aura’s story and select **Play it**. If the song has a preview, it plays on the wall. If the browser blocks playback, click **Enable Turntable Sound** on the wall (including the wall inside the venue preview).
 
 ## Artwork
 

@@ -1,31 +1,34 @@
-const playbackEvent = 'dream-home-turntable-playback';
+export function createTurntablePlayer(audio, enable) {
+  let requested = '';
+  let loaded = '';
+  let attempt = 0;
 
-function previewWall() {
-  const frame = window.frameElement;
-  return frame?.matches('.preview-panel') ? frame.ownerDocument.querySelector('.preview-wall') : null;
-}
-
-export function turntableIsPlaying() {
-  const wall = previewWall();
-  const audio = (wall ? wall.contentWindow : window)?.tzAudio;
-  return audio?.dataset.playing === 'true';
-}
-
-export function subscribeTurntablePlayback(listener) {
-  const wall = previewWall();
-  (wall ? window.parent : window).addEventListener(playbackEvent, listener);
-  wall?.addEventListener('load', listener);
-}
-
-export function monitorTurntablePlayback(audio) {
-  function setPlaying(playing) {
-    if ((audio.dataset.playing === 'true') === playing) return;
-    audio.dataset.playing = String(playing);
-    window.dispatchEvent(new Event(playbackEvent));
-    if (window.frameElement?.matches('.preview-wall')) window.parent.dispatchEvent(new Event(playbackEvent));
+  function play() {
+    if (!requested) return;
+    const id = ++attempt;
+    const playback = audio.play();
+    playback.then(() => {
+      if (id === attempt) enable.hidden = true;
+    }, error => {
+      if (id === attempt) enable.hidden = error.name !== 'NotAllowedError';
+    });
+    return playback;
   }
-  const clear = () => setPlaying(false);
-  audio.addEventListener('playing', () => setPlaying(!audio.paused));
-  for (const event of ['pause', 'waiting', 'ended', 'error', 'emptied']) audio.addEventListener(event, clear);
-  return clear;
+
+  enable.addEventListener('click', play);
+  return (preview = '') => {
+    if (requested === preview) return;
+    requested = preview;
+    ++attempt;
+    enable.hidden = true;
+    if (!requested) {
+      if (!audio.paused) audio.pause();
+      return;
+    }
+    if (loaded !== requested) {
+      audio.src = requested;
+      loaded = requested;
+    }
+    return play();
+  };
 }

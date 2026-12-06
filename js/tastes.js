@@ -6,8 +6,8 @@ import { dispatch, subscribe } from './sync.js';
 import { interpretTranscript } from './voice.js';
 import { sanitizePreference } from './custom.js';
 import { dreamRoomCity } from './dreamspace.js';
-import { cameraYaw, requestedTurntablePreview } from './state.js';
-import { monitorTurntablePlayback } from './turntable.js';
+import { cameraYaw } from './state.js';
+import { createTurntablePlayer } from './turntable.js';
 
 const page = document.body.classList.contains('wall-page') ? 'wall'
   : document.body.classList.contains('panel-page') ? 'panel'
@@ -22,7 +22,7 @@ const DEMO = demoCity && {
   selections: { city: { ny: 'new_york', tokyo: 'tokyo' }[demoCity] || 'san_francisco', house: 'condo', tone: 'warm_oak' },
   custom: { city: { paris: 'Paris', amalfi: 'Amalfi', ny: 'New York', tokyo: 'Tokyo' }[demoCity] || demoCity },
   tastes: {},
-  timeOfDay: 'day', routine: null, aura: '', music: { playing: false },
+  timeOfDay: 'day', routine: null, aura: '',
 };
 // demo: the sample tastes are looked up for real (posters, covers, painting), then every listener hears the filled state
 const demoFns = []; let demoFilling = false;
@@ -353,7 +353,7 @@ if (page === 'wall') {
   root.append(film, song, book, word);
   document.body.append(root);
   const audio = new Audio(); audio.loop = true; audio.volume = .5; window.tzAudio = audio;
-  const clearPlayback = monitorTurntablePlayback(audio);
+  const playTurntable = createTurntablePlayer(audio, document.getElementById('enable-turntable'));
   const shown = {};
   const frame = (host, t, eyebrow) => {
     const f = el('div', 'tz-frame'); f.append(el('small', '', eyebrow), el('h3', '', t.title || t.q));
@@ -376,20 +376,8 @@ if (page === 'wall') {
       song.replaceChildren(tag, disc);
     });
     // the song plays once the visitor puts the record on the turntable; it fades down for movie night
-    const preview = requestedTurntablePreview(s);
-    if (preview) {
-      if (audio.dataset.src !== preview) {
-        clearPlayback();
-        audio.dataset.src = preview;
-        audio.src = preview;
-      }
-      if (audio.paused) audio.play().catch(() => {
-        if (audio.paused && audio.dataset.src === preview) clearPlayback();
-      });
-    } else {
-      if (!audio.paused) audio.pause();
-      clearPlayback();
-    }
+    const step = s.routine?.step;
+    playTurntable(step === 2 || (step !== 1 && s.story?.playing) ? t.song?.preview : undefined);
     audio.volume = s.story?.movie ? .12 : .5;
     const w = t.word?.q || '';
     if (shown.word !== w) { shown.word = w; word.classList.remove('on'); if (w) { word.replaceChildren(document.createTextNode(w.charAt(0).toUpperCase() + w.slice(1) + '.'), el('small', '', 'This life is yours')); void word.offsetWidth; word.classList.add('on'); } }
@@ -402,7 +390,6 @@ if (page === 'wall') {
   const cap = el('div', 'tz-rcap'), cup = el('div', 'tz-cup');
   rt.append(el('div', 'tz-curtain l'), el('div', 'tz-curtain r'), el('div', 'tz-sleep'), cap, cup);
   document.body.append(tint, glow, rt);
-  const song = window.tzAudio;
   const DRINK = { coffee: '#4a2c1a', matcha: '#8fae4b', tea: '#b5651d', water: '#cfe6f2' };
   const say = (text, sub) => { cap.classList.remove('on'); setTimeout(() => { cap.replaceChildren(document.createTextNode(text), ...(sub ? [el('small', '', sub)] : [])); cap.classList.add('on'); }, 500); };
   let lastTime, lastStep;
@@ -437,8 +424,8 @@ if (page === 'wall') {
     rt.classList.toggle('open', step >= 3);
     cup.classList.toggle('on', step === 5);
     const city = (s.custom?.city || option('city', s.selections?.city)?.label || 'your city');
-    if (step === 1) { song.pause(); say('Good morning.', 'You wake up in ' + city); }
-    else if (step === 2) { say(s.tastes?.song ? 'Your song is playing.' : 'The room is quiet.', s.tastes?.song ? [s.tastes.song.title || s.tastes.song.q, s.tastes.song.by].filter(Boolean).join(' · ') : ''); if (s.tastes?.song?.preview) { if (song.src !== s.tastes.song.preview) song.src = s.tastes.song.preview; song.play().catch(() => {}); } }
+    if (step === 1) say('Good morning.', 'You wake up in ' + city);
+    else if (step === 2) say(s.tastes?.song ? 'Your song is playing.' : 'The room is quiet.', s.tastes?.song ? [s.tastes.song.title || s.tastes.song.q, s.tastes.song.by].filter(Boolean).join(' · ') : '');
     else if (step === 3) say('The curtains open.', city + ' is waiting');
     else if (step === 4) cap.classList.remove('on'); // Aura asks this one in her capsule, with the drinks as cards
     else if (step === 5) { cup.style.setProperty('--drink', DRINK[r.drink] || DRINK.coffee); say('Your ' + (r.drink || 'coffee') + ' is ready.', 'Take your time'); }
@@ -1131,7 +1118,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   let starting = false;
   const startJourney = () => {
     stop(); starting = true;
-    dispatch({ type: 'reset', keepWelcomeMusic: true }); dispatch({ type: 'start' });
+    dispatch({ type: 'reset' }); dispatch({ type: 'start' });
     starting = false;
     stepNo = 0; journey();
   };
