@@ -35,6 +35,10 @@ test('uses recognized custom design settings but does not restart for furniture-
   assert.equal(customized.music.startedAt, 200);
   const changedFurniture = describe(customized, 'A villa in Lisbon with sage birch and a desk', 300);
   assert.strictEqual(changedFurniture.music, customized.music);
+  const preset = reduce(changedFurniture, { type: 'select', selections: { city: 'tokyo' } }, 400);
+  assert.match(preset.custom.note, /Lisbon/);
+  assert.deepEqual(preset.music.track.selections, { house: 'mansion', city: 'tokyo', tone: 'sage_birch' });
+  assert.equal(preset.music.startedAt, 400);
 });
 
 test('house patches, city tempos and keys, and tone accompaniment patterns distinguish every option', () => {

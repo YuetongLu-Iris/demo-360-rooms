@@ -2,23 +2,30 @@ import { option, prompts } from './prompts.js';
 
 export const CUSTOM_LIMIT = 120;
 export const EMPTY_CUSTOM = Object.freeze({ house: '', city: '', tone: '', note: '' });
+const fields = ['house', 'city', 'tone'];
 export const sanitizePreference = text => typeof text === 'string'
   ? Array.from(text.replace(/\s+/gu, ' ').replace(/\p{Cc}/gu, '').trim()).slice(0, CUSTOM_LIMIT).join('').trimEnd()
   : '';
 
 export function samePreferences(a, b) {
   return Boolean(a && b && prompts.every(({ key }) => a.selections[key] === b.selections[key])
-    && Object.keys(EMPTY_CUSTOM).every(key => (a.custom?.[key] ?? '') === (b.custom?.[key] ?? '')));
+    && Object.keys(EMPTY_CUSTOM).every(key => (a.custom?.[key] ?? '') === (b.custom?.[key] ?? ''))
+    && JSON.stringify(a.customNoteFields) === JSON.stringify(b.customNoteFields));
 }
 
-const shells = [
+const explicitShells = [
   [/\b(?:villa|palace|mansion|estate)\b/i, 'mansion'],
-  [/\b(?:penthouse|studio|condo|apartment|minimalist|modern)\b/i, 'condo'],
+  [/\b(?:penthouse|condo|apartment|studio flat)\b/i, 'condo'],
   [/\b(?:loft|town\s?house|treehouse|tree house)\b/i, 'townhouse_loft'],
-  [/\b(?:cabin|cottage|cozy|botanical|plants?|single family)\b/i, 'single_family'],
+  [/\b(?:cabin|cottage|single[ -]family)\b/i, 'single_family'],
+];
+const shells = [
+  ...explicitShells,
+  [/\b(?:minimalist|modern)\b/i, 'condo'],
+  [/\b(?:cozy|botanical|plants?)\b/i, 'single_family'],
 ];
 export function preferredHouse(state) {
-  const wording = state.custom?.house || state.custom?.note || '';
+  const wording = state.custom?.house || (state.customNoteFields ? '' : parseDreamPrompt(state.custom?.note).house);
   return shells.find(([pattern]) => pattern.test(wording))?.[1] ?? state.selections.house;
 }
 
@@ -28,7 +35,7 @@ const views = [
   [/\bseoul\b/i, 'metro', ['#a6cbea', '#f5e6ed'], '#a7b7c3', '#fff3ec'],
   [/\b(?:ocean|beach|coast(?:al)?|island|maui|sea)\b/i, 'coast', ['#95d2ea', '#faf0ce'], '#92c7ce', '#fff3d5'],
   [/\b(?:mountains?|alps|snow|lake|lakeside)\b/i, 'mountain', ['#a9c9ed', '#e9eff5'], '#aac9cc', '#f5f5ff'],
-  [/\b(?:forest|woods|garden|treehouse)\b/i, 'forest', ['#acd1de', '#e4edca'], '#a6bf91', '#f8f3d8'],
+  [/\b(?:forest(?![ -]+green\b)|woods|garden|treehouse)\b/i, 'forest', ['#acd1de', '#e4edca'], '#a6bf91', '#f8f3d8'],
   [/\b(?:desert|canyon|sunset)\b/i, 'desert', ['#b8c9e5', '#ffd8ac'], '#e1b389', '#ffe8c8'],
 ];
 const viewNotes = {
@@ -40,7 +47,7 @@ const viewNotes = {
 
 const hues = [
   [/\b(?:lavender|lilac|purple)\b/i, '#b39ad7'],
-  [/\b(?:sage|emerald|forest|green)\b/i, '#76a485'],
+  [/\b(?:forest[ -]+green|sage|emerald|forest|green)\b/i, '#76a485'],
   [/\b(?:blush|rose|pink)\b/i, '#d98da9'],
   [/\b(?:coral|peach|terracotta|terra cotta)\b/i, '#d48c72'],
   [/\b(?:navy|cobalt|sky|blue)\b/i, '#7098c9'],
@@ -54,7 +61,7 @@ const finishes = [
   [/\bconcrete\b/i, '#c0c1bd'],
 ];
 const specialty = [
-  ['studio', 'Work Studio', /\b(?:studio|office|workspace|work space)\b/i],
+  ['studio', 'Work Studio', /\b(?:studio(?!\s+(?:apartment|flat)\b)|office|workspace|work space)\b/i],
   ['library', 'Library', /\b(?:library|study)\b/i],
   ['gym', 'Gym', /\b(?:gym|yoga|fitness)\b/i],
   ['music', 'Music Room', /\bmusic room\b/i],
@@ -84,32 +91,83 @@ const pets = [
   ['bird', 'Bird', /\bbirds?\b/i],
 ];
 const numbers = 'zero one two three four five six seven eight nine ten'.split(' ');
+const bedroomWords = 'bedrooms?|beds?';
+const bathroomWords = 'bathrooms?|baths?';
+const roomCount = noun => new RegExp(`\\b(\\d+|${numbers.join('|')})[ -]+(?:${noun})\\b`, 'i');
 function count(text, noun) {
-  const match = text.match(new RegExp(`\\b(\\d+|${numbers.join('|')})[ -]+(?:${noun})\\b`, 'i'));
+  const match = text.match(roomCount(noun));
   return match ? Math.min(10, numbers.includes(match[1].toLowerCase()) ? numbers.indexOf(match[1].toLowerCase()) : Number(match[1])) : null;
 }
 const collect = (list, text) => list.filter(([, , pattern]) => pattern.test(text)).map(([id, label]) => ({ id, label }));
+const colorModifiers = /\b(?:warm|cool|pastel|linen|velvet)\b/gi;
+const locationStops = [
+  roomCount(`${bedroomWords}|${bathroomWords}`), colorModifiers,
+  ...[...hues, ...finishes].map(([pattern]) => pattern),
+  ...[...specialty, ...furniture, ...pets].map(([, , pattern]) => pattern),
+];
+
+function promptLocation(text) {
+  const match = text.match(/\b(?:in|near|overlooking|view of)\s+([\p{L}][\p{L}\p{M}\d'’ .-]*?)(?=\s+(?:with|and|featuring|include|plus)\b|[,;.!?&]|$)/iu);
+  if (match) {
+    const candidate = match[1];
+    const start = match.index + match[0].length - candidate.length;
+    if (!/^(?:the\s+)?(?:house|room|home|kitchen|bedroom|living room)\b/i.test(candidate)
+      && !/^(?:a\s+|the\s+)?forest[ -]+green\b/i.test(candidate)) {
+      let end = candidate.length;
+      for (const pattern of locationStops) {
+        const index = candidate.search(pattern);
+        if (index > 0 && !/^(?:a|an|the)\s+$/i.test(candidate.slice(0, index))) end = Math.min(end, index);
+      }
+      const city = candidate.slice(0, end).replace(/\s+(?:a|an|the)\s*$/i, '').trim();
+      return { city, description: text.slice(0, start) + ' ' + text.slice(start + city.length) };
+    }
+  }
+  const scenery = views.map(([pattern]) => text.match(pattern)).find(Boolean);
+  return scenery
+    ? { city: scenery[0], description: text.slice(0, scenery.index) + ' ' + text.slice(scenery.index + scenery[0].length) }
+    : { city: '', description: text };
+}
 
 export function parseDreamPrompt(value) {
   const text = sanitizePreference(value);
-  const location = text.match(/\b(?:in|near|overlooking|view of)\s+([\p{L}][\p{L}\p{M}'’ .-]*?)(?=\s+(?:with|and|featuring|include|plus)\b|[,;.!?&]|$)/iu)?.[1]?.trim();
-  const landscape = views.map(([pattern]) => text.match(pattern)?.[0]).find(Boolean);
-  const city = location && !/^(?:the\s+)?(?:house|room|home|kitchen|bedroom|living room)\b/i.test(location) ? location : landscape ?? '';
-  const description = city ? text.replace(city, '') : text;
+  const { city, description } = promptLocation(text);
   const colors = [...hues, ...finishes].map(([pattern]) => description.match(pattern)?.[0]).filter(Boolean);
-  const modifiers = description.match(/\b(?:warm|cool|pastel|linen|velvet)\b/gi) ?? [];
+  const modifiers = description.match(colorModifiers) ?? [];
   const tone = [...new Set([...modifiers, ...colors])].join(' ');
   const opening = text.split(/[,;]|\s+(?=in\b|near\b|overlooking\b|with\b|and\b)/i)[0]
     .replace(/^(?:i\s+(?:really\s+)?(?:want|would like|prefer)\s+(?:like\s+)?)?(?:a[n]?\s+)?/i, '').trim();
-  const house = shells.some(([pattern]) => pattern.test(opening)) ? opening : '';
+  const explicit = explicitShells.map(([pattern]) => description.match(pattern)?.[0]).find(Boolean);
+  const house = explicit
+    ? explicitShells.some(([pattern]) => pattern.test(opening)) ? opening : explicit
+    : shells.some(([pattern]) => pattern.test(opening)) ? opening : '';
   const rooms = collect(specialty, description);
   const props = collect(furniture, description);
   if (rooms.some(r => r.id === 'studio') && !props.some(p => p.id === 'desk')) props.unshift({ id: 'desk', label: 'Desk' });
   if (rooms.some(r => r.id === 'music') && !props.some(p => p.id === 'piano')) props.push({ id: 'piano', label: 'Piano' });
   if (rooms.some(r => r.id === 'library') && !props.some(p => p.id === 'books')) props.push({ id: 'books', label: 'Bookshelves' });
-  const bedrooms = count(text, 'bedrooms?|beds?');
-  const bathrooms = count(text, 'bathrooms?|baths?');
+  const bedrooms = count(description, bedroomWords);
+  const bathrooms = count(description, bathroomWords);
   return { text, house, city, tone, bedrooms, bathrooms, rooms, props, pets: collect(pets, description) };
+}
+
+export const hasCustomExtras = spec => Boolean(spec.rooms.length || spec.props.length || spec.pets.length
+  || spec.bedrooms !== null || spec.bathrooms !== null);
+
+export function promptPreferenceFields(spec, scope) {
+  const values = Object.fromEntries(fields.filter(key => spec[key]).map(key => [key, spec[key]]));
+  const keys = Object.keys(values);
+  if (!hasCustomExtras(spec) && fields.includes(scope) && (!keys.length || (keys.length === 1 && keys[0] === scope))) {
+    values[scope] = spec.text;
+  }
+  return values;
+}
+
+export function savedCustomPreferences(state) {
+  const custom = { ...EMPTY_CUSTOM, ...state.custom };
+  if (state.customNoteFields) return { custom, noteFields: state.customNoteFields };
+  const parsed = promptPreferenceFields(parseDreamPrompt(custom.note));
+  for (const key of fields) custom[key] ||= parsed[key] ?? '';
+  return { custom, noteFields: fields.filter(key => custom[key]) };
 }
 
 export function suiteLabel({ bedrooms, bathrooms }) {
@@ -159,11 +217,12 @@ function customPalette(base, words, fallbackWords) {
 }
 
 export function interpretCustomPreferences(state) {
-  const { selections, custom } = state;
+  const { selections } = state;
+  const { custom } = savedCustomPreferences(state);
   const spec = parseDreamPrompt(custom?.note);
-  const house = sanitizePreference(custom?.house) || spec.house;
-  const city = sanitizePreference(custom?.city) || spec.city;
-  const tone = sanitizePreference(custom?.tone) || spec.tone;
+  const house = sanitizePreference(custom.house);
+  const city = sanitizePreference(custom.city);
+  const tone = sanitizePreference(custom.tone);
   const note = spec.text;
   const houseBase = option('house', preferredHouse(state));
   const cityBase = option('city', selections.city);
@@ -173,7 +232,7 @@ export function interpretCustomPreferences(state) {
   const [, scene, sky, ground, light] = views.find(([pattern]) => pattern.test(city)) ?? [];
   const fallback = [!shells.some(([pattern]) => pattern.test(house)) && house, !scene && !existingCity && city, note].filter(Boolean).join(' ');
   return {
-    spec, note,
+    spec: { ...spec, house, city, tone }, note,
     house: { ...houseBase, label: house || houseBase.label, custom: Boolean(house), botanical: /\b(?:botanical|plants?|tree\s?house|garden)\b/i.test(house + ' ' + note) },
     city: { ...(existingCity ?? cityBase), label: city || cityBase.label, custom: Boolean(city),
       ...(scene ? { scene, sky, ground, light, note: viewNotes[scene] } : city && !existingCity ? { note: 'A procedural backdrop for your chosen view.' } : {}) },

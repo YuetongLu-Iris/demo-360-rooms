@@ -1,5 +1,5 @@
 import { installControls } from './controls.js';
-import { CUSTOM_LIMIT, parseDreamPrompt, promptTags, samePreferences, sanitizePreference } from './custom.js';
+import { CUSTOM_LIMIT, interpretCustomPreferences, promptTags, samePreferences, sanitizePreference, savedCustomPreferences } from './custom.js';
 import { option, prompts, rooms } from './prompts.js';
 import { dispatch, subscribe } from './sync.js';
 import { createVoice } from './voice.js';
@@ -7,6 +7,8 @@ import { createVoice } from './voice.js';
 const $ = id => document.getElementById(id);
 let state;
 let renderedStep = -1;
+let renderedPreference;
+let clearKey;
 let listening = false;
 let voiceKey;
 const input = $('custom-input');
@@ -28,7 +30,7 @@ $('custom-form').onsubmit = event => {
 };
 $('clear-custom').onclick = () => {
   input.value = '';
-  applyCustom(prompts[state.step].key, '');
+  dispatch({ type: 'clear-custom', key: clearKey });
   input.focus();
 };
 function button(text) {
@@ -143,8 +145,10 @@ subscribe(next => {
     && previous.room === state.room && previous.autoPan === state.autoPan
     && samePreferences(previous, state)) return;
   const p = prompts[state.step];
-  const custom = sanitizePreference(state.custom?.note || state.custom?.[p.key]);
-  const spec = parseDreamPrompt(custom);
+  const { custom: preferences, noteFields } = savedCustomPreferences(state);
+  clearKey = preferences.note && (!preferences[p.key] || noteFields.includes(p.key)) ? 'note' : p.key;
+  const custom = sanitizePreference(preferences[clearKey]);
+  const { spec } = interpretCustomPreferences(state);
   const revealed = state.phase === 'reveal';
   const active = revealed ? prompts.length : state.step;
   stages.forEach((el, i) => {
@@ -160,7 +164,8 @@ subscribe(next => {
     input.placeholder = placeholders[p.key];
     renderedStep = state.step;
   }
-  if (previous?.custom?.note !== state.custom?.note || previous?.step !== state.step) input.value = custom;
+  if (renderedPreference !== custom || previous?.step !== state.step) input.value = custom;
+  renderedPreference = custom;
   $('custom-chip').hidden = !custom;
   $('custom-value').textContent = custom;
   $('custom-value').title = custom;
@@ -169,9 +174,14 @@ subscribe(next => {
     chip.textContent = chip.title = tag;
     return chip;
   }));
-  $('studio-jump').hidden = !spec.rooms.some(r => r.id === 'studio');
-  for (const el of $('options').children) el.setAttribute('aria-pressed', String(!state.custom?.[p.key] && el.dataset.id === state.selections[p.key]));
-  for (const el of $('room-buttons').children) el.setAttribute('aria-pressed', String(el.dataset.room === state.room));
+  const studio = spec.rooms.some(r => r.id === 'studio');
+  $('studio-jump').hidden = !studio;
+  $('studio-jump').setAttribute('aria-pressed', String(state.room === 'bedroom'));
+  for (const el of $('options').children) el.setAttribute('aria-pressed', String(!preferences[p.key] && el.dataset.id === state.selections[p.key]));
+  for (const el of $('room-buttons').children) {
+    el.hidden = el.dataset.room === 'bedroom' && studio;
+    el.setAttribute('aria-pressed', String(el.dataset.room === state.room));
+  }
   $('previous').disabled = state.step === 0 && !revealed;
   $('next').disabled = state.step === prompts.length - 1;
   $('build').textContent = revealed ? 'Generate New' : 'Build My Room';

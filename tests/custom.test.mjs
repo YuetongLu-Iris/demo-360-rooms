@@ -1,12 +1,49 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isEditingText } from '../js/controls.js';
-import { CUSTOM_LIMIT, interpretCustomPreferences, parseDreamPrompt, promptTags, suiteLabel } from '../js/custom.js';
-import { customFeatures, generatedPlan, petPositions } from '../js/layout.js';
+import { CUSTOM_LIMIT, interpretCustomPreferences, parseDreamPrompt, preferredHouse, promptTags, suiteLabel } from '../js/custom.js';
+import { customFeatures, generatedPlan, petPositions, roomCenter } from '../js/layout.js';
+import { houses } from '../js/prompts.js';
 import { initialState, reduce } from '../js/state.js';
 import { interpretTranscript } from '../js/voice.js';
 
 const apply = (text, scope = 'house', state = initialState()) => reduce(state, { type: 'custom', key: 'note', text, scope });
+
+test('0001: choosing a city preset overrides a mixed prompt without removing its house or furniture', () => {
+  const mixed = apply('A villa in Kyoto with a piano');
+  assert.equal(interpretCustomPreferences(mixed).city.scene, 'temple');
+  const preset = reduce(mixed, { type: 'select', selections: { city: 'new_york' } });
+  for (const state of [preset, JSON.parse(JSON.stringify(preset))]) {
+    const design = interpretCustomPreferences(state);
+    assert.equal(design.city.id, 'new_york');
+    assert.equal(design.city.label, 'New York');
+    assert.equal(design.city.scene, undefined);
+    assert.equal(design.spec.city, '');
+    assert.equal(design.house.id, 'mansion');
+    assert.deepEqual(design.spec.props.map(prop => prop.id), ['piano']);
+  }
+  const legacy = { ...mixed, custom: { house: '', city: '', tone: '', note: mixed.custom.note } };
+  delete legacy.customNoteFields;
+  assert.equal(interpretCustomPreferences(legacy).city.scene, 'temple');
+  assert.equal(interpretCustomPreferences(reduce(legacy, { type: 'select', selections: { city: 'new_york' } })).city.id, 'new_york');
+  assert.equal(interpretCustomPreferences(reduce(mixed, { type: 'select', selections: { house: 'condo' } })).house.id, 'condo');
+});
+
+test('0002: scoped custom answers merge and preserve the earlier scenery and layout', () => {
+  const city = apply('Kyoto', 'city');
+  const tone = apply('lavender and birch', 'tone', city);
+  assert.equal(tone.custom.city, 'Kyoto');
+  assert.equal(tone.custom.tone, 'lavender and birch');
+  assert.equal(interpretCustomPreferences(tone).city.scene, 'temple');
+  const mixed = apply('A villa in Kyoto with a piano');
+  const newTone = apply('lavender and birch', 'tone', mixed);
+  assert.equal(newTone.custom.note, mixed.custom.note);
+  assert.equal(interpretCustomPreferences(newTone).tone.label, 'lavender and birch');
+  assert.deepEqual(interpretCustomPreferences(newTone).spec.props.map(prop => prop.id), ['piano']);
+  const cleared = reduce(newTone, { type: 'clear-custom', key: 'note' });
+  assert.equal(cleared.custom.tone, 'lavender and birch');
+  assert.equal(cleared.custom.city, '');
+});
 
 test('one sentence can mix a work studio, room counts, arbitrary towns, colors, furniture, and pets', () => {
   const text = 'Work studio in Saint-Rémy, 5 bedrooms, five bathrooms, warm sage, a dog and a piano';
@@ -25,6 +62,72 @@ test('a studio for work gets a floor plan zone and a desk', () => {
   const spec = parseDreamPrompt('I really want a studio for work');
   assert.equal(generatedPlan('single_family', spec).main.bedroom, 'Work Studio');
   assert.equal(customFeatures('single_family', spec)[0].id, 'desk');
+});
+
+test('0003: the Work Studio jump targets the west room even when five bedrooms are requested', () => {
+  const design = interpretCustomPreferences(apply('Work studio with 5 bedrooms'));
+  const plan = generatedPlan(design.house.id, design.spec);
+  assert.equal(plan.main.bedroom, 'Work Studio');
+  assert.deepEqual(plan.rooms.map(r => r.label), ['Bed 1', 'Bed 2', 'Bed 3', 'Bed 4', 'Bed 5']);
+  assert.equal(customFeatures(design.house.id, design.spec).find(prop => prop.id === 'desk').x, roomCenter(design.house.id, 'bedroom'));
+});
+
+test('0004: an explicit townhouse takes priority and a work studio does not select a condo', () => {
+  for (const text of ['Townhouse with a work studio', 'Work studio and a townhouse']) {
+    assert.equal(preferredHouse(apply(text)), 'townhouse_loft');
+    assert.equal(preferredHouse({ ...initialState(), custom: { house: text } }), 'townhouse_loft');
+  }
+  const mansion = reduce(initialState(), { type: 'select', selections: { house: 'mansion' } });
+  assert.equal(preferredHouse(apply('A studio for work', 'house', mansion)), 'mansion');
+  const apartment = interpretCustomPreferences(apply('Studio apartment'));
+  assert.equal(apartment.house.id, 'condo');
+  assert.equal(apartment.spec.rooms.some(r => r.id === 'studio'), false);
+});
+
+test('0005: city capture stops before room counts, colors, and features without commas', () => {
+  const spec = parseDreamPrompt('condo in Kyoto five bedrooms lavender with a piano');
+  assert.equal(spec.city, 'Kyoto');
+  assert.equal(spec.bedrooms, 5);
+  assert.equal(spec.tone, 'lavender');
+  assert.deepEqual(spec.props.map(prop => prop.id), ['piano']);
+  assert.equal(parseDreamPrompt('loft in Kyoto 5 bedrooms').city, 'Kyoto');
+  assert.equal(parseDreamPrompt('loft in Kyoto 5 bedrooms').bedrooms, 5);
+  assert.equal(parseDreamPrompt('loft in Kyoto lavender').city, 'Kyoto');
+  assert.equal(parseDreamPrompt('loft in Kyoto piano').city, 'Kyoto');
+});
+
+test('0006: forest green sets a palette without replacing the city', () => {
+  const prior = apply('Kyoto', 'city');
+  const design = interpretCustomPreferences(apply('forest green', 'tone', prior));
+  assert.equal(design.city.label, 'Kyoto');
+  assert.equal(design.city.scene, 'temple');
+  assert.equal(design.tone.label, 'forest green');
+  assert.notDeepEqual(design.tone.colors, interpretCustomPreferences(prior).tone.colors);
+  assert.equal(parseDreamPrompt('a loft with forest green').city, '');
+  assert.equal(parseDreamPrompt('a loft in forest green').city, '');
+  assert.equal(parseDreamPrompt('loft in Kyoto forest green').city, 'Kyoto');
+  assert.equal(interpretCustomPreferences(apply('a loft overlooking a forest')).city.scene, 'forest');
+});
+
+test('0008: New York City and NYC use the built-in New York skyline', () => {
+  for (const location of ['New York City', 'NYC']) {
+    const city = interpretCustomPreferences(apply(`a condo in ${location}`)).city;
+    assert.equal(city.id, 'new_york');
+    assert.equal(city.label, location);
+    assert.equal(city.scene, undefined);
+    assert.equal(city.note, 'A Manhattan skyline above a green park.');
+  }
+});
+
+test('0007: the requested pool occupies the balcony only, not an annex room', () => {
+  const { house, spec } = interpretCustomPreferences(apply('a condo with a pool'));
+  const floor = generatedPlan(house.id, spec);
+  assert.equal(floor.rooms.some(room => room.id === 'pool' || room.label === 'Pool'), false);
+  const pools = customFeatures(house.id, spec).filter(feature => feature.id === 'pool');
+  assert.equal(pools.length, 1);
+  const { depth, patio } = houses[house.id];
+  assert.ok(pools[0].z + pools[0].d / 2 < -depth / 2);
+  assert.ok(pools[0].z - pools[0].d / 2 > -depth / 2 - patio);
 });
 
 test('the floor plan lays out all requested bedrooms, bathrooms, and specialty rooms', () => {
