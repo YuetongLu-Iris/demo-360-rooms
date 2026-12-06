@@ -853,6 +853,8 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
 .tz-area .tz-links button { color: var(--quiet, #8b8174); font-size: .8em; padding: .3em .7em; }
 .tz-area .tz-row { width: min(100%, 30em); margin: 0; }
 .tz-area .tz-row[hidden] { display: none; }
+.tz-story-controls { display: flex; justify-content: center; align-items: center; gap: .6em; }
+.tz-area .tz-back { min-height: 44px; padding: .5em 1.4em; border-radius: 99em; }
 .tz-talk { font-size: .76em; }
 .tz-talk.listening { background: #e0483a; border-color: #e0483a; color: #fff; }
 .tz-area .tz-talk { font-size: 1.1em; padding: .8em 2.2em; border-radius: 99em; min-width: 9em; }
@@ -876,10 +878,11 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   input.autocomplete = 'off'; input.maxLength = 80; fallback.append(input, enter); fallback.hidden = true;
   area.append(capLine, answers, skipLink, listenRow, status, fallback, links);
   document.querySelector('.panel-content')?.prepend(area);
-  // "Talk to Aura": in the header, next to Reset / Attract (never over the Look pad)
   const talk = button('quiet tz-talk', '● Record');
-  const resetBtn = document.getElementById('reset');
-  area.insertBefore(talk, listenRow); // the voice button sits right under the answers
+  const back = button('quiet tz-back', 'Back');
+  back.setAttribute('aria-label', 'Back to city choices');
+  const storyControls = el('div', 'tz-story-controls');
+  storyControls.append(back, talk); area.insertBefore(storyControls, listenRow);
   // time of day: one small row next to the room buttons in the dock
   const TIMES = [['morning', 'Morning'], ['day', 'Day'], ['afternoon', 'Afternoon'], ['night', 'Night']];
   const timeRow = el('div', 'dock-group tz-times'); const timeBtns = {};
@@ -1051,9 +1054,11 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     speak(text, () => setTimeout(() => res(id === session), ms));
   });
   const getTaste = async (kind, value) => {
+    const id = session;
     status.textContent = 'Finding it…'; let found = {};
     try { found = await lookup[kind](value); } catch { /* offline: keep what was said */ }
-    status.textContent = ''; return { q: value, ...found };
+    if (id === session) status.textContent = '';
+    return { q: value, ...found };
   };
   const yes = r => r.opt ? r.opt.id === 'yes' : YES.test(r.value) && !NO.test(r.value);
   const FAREWELLS = { paris: auraLines.farewellParis, ny: auraLines.farewellNewYork, tokyo: auraLines.farewellTokyo, amalfi: auraLines.farewellAmalfi };
@@ -1139,18 +1144,19 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const finale = () => ending(jid);
   const attract = () => {
     jid += 1; endTurn(); session += 1; synth?.cancel(); stop();
+    back.hidden = true;
     capLine.textContent = 'Create a home of your taste!'; heard.textContent = ''; status.textContent = ''; skipLink.hidden = true;
     renderAnswers([]); const b = button('tz-begin', 'Begin'); b.onclick = startJourney; answers.append(b);
   };
-  let starting = false;
   const startJourney = () => {
-    stop(); starting = true;
-    dispatch({ type: 'reset' }); dispatch({ type: 'start' });
-    starting = false;
+    stop(); endTurn();
+    dispatch({ type: 'restart-story' });
+    back.hidden = false;
     stepNo = 0; journey();
   };
 
   /* ----- controls ----- */
+  back.onclick = startJourney;
   talk.onclick = () => { if (!turn) { if (!cur || cur.phase === 'attract') startJourney(); return; } if (rec) { try { rec.stop(); } catch {} return; } hideFallback(); listen(); }; // Record, then Stop submits what was heard
   typeLink.onclick = () => { stopRec(); showFallback(''); };
   skipLink.onclick = () => turn?.skip?.();
@@ -1170,7 +1176,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     // the morning routine is gone from the journey (owner's final spec)
     if (n !== 4) askedDrinkFor = null;
     // Reset / Attract (or a reset from anywhere) brings Aura back to Begin
-    if (!starting && s.phase === 'attract' && lastPhase !== null && lastPhase !== 'attract') attract();
+    if (s.phase === 'attract' && lastPhase !== null && lastPhase !== 'attract') attract();
     lastPhase = s.phase;
   });
   attract();

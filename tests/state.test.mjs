@@ -3,6 +3,18 @@ import { test } from 'node:test';
 import { createSessionClock, serverClockOffset } from '../js/clock.js';
 import { cameraYaw, initialState, reduce } from '../js/state.js';
 
+test('restarting the story clears every previous choice and starts choosing in one update', () => {
+  const active = [
+    { type: 'dreamCity', value: 'paris' },
+    { type: 'custom', key: 'city', text: 'Paris' },
+    { type: 'taste', kind: 'song', value: { title: 'Record', preview: 'https://example.test/song.mp3' } },
+    { type: 'story', patch: { lights: true, playing: true } },
+    { type: 'aura', kind: 'play', text: 'Play it?', options: [{ id: 'play', label: 'Play it' }] },
+    { type: 'reveal' },
+  ].reduce((state, action) => reduce(state, action, 100), initialState(100));
+  assert.deepEqual(reduce(active, { type: 'restart-story' }, 200), { ...initialState(200), phase: 'choose' });
+});
+
 test('LAN clock keeps camera heading and the four-second nudge pause across ±60s skew', () => {
   let time = 100000;
   const clocks = [0, 60000, -60000].map(skew => {

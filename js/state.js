@@ -24,6 +24,7 @@ export function reduce(state, action, now = Date.now()) {
 function reduceAction(state, action, now) {
   switch (action.type) {
     case 'start': return { ...state, phase: 'choose', step: 0 };
+    case 'restart-story': return { ...initialState(now), phase: 'choose' };
     case 'select':
     case 'custom':
     case 'clear-custom': {
