@@ -1,5 +1,6 @@
 import { installControls } from './controls.js';
 import { CUSTOM_LIMIT, interpretCustomPreferences, promptTags, samePreferences, sanitizePreference, savedCustomPreferences } from './custom.js';
+import { recommendMusic } from './music-director.js';
 import { option, prompts, rooms } from './prompts.js';
 import { dispatch, subscribe } from './sync.js';
 import { createVoice } from './voice.js';
@@ -96,6 +97,9 @@ $('reset').onclick = () => {
   dispatch({ type: 'reset' });
 };
 $('pan').onclick = () => dispatch({ type: 'pan' });
+const musicSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+$('music-toggle').onclick = () => dispatch(state.music?.playing ? { type: 'music-stop' } : { type: 'music-play', seed: musicSeed() });
+$('music-regenerate').onclick = () => dispatch({ type: 'music-regenerate', seed: musicSeed() });
 
 const unavailable = () => {
   $('voice').disabled = true;
@@ -134,14 +138,23 @@ else unavailable();
 subscribe(next => {
   const previous = state;
   state = next;
+  if (!previous || previous.music?.playing !== state.music?.playing) {
+    $('music-toggle').textContent = state.music?.playing ? 'Stop Music' : 'Start Music';
+  }
+  if (!previous || previous.music?.track !== state.music?.track || previous.music?.playing !== state.music?.playing) {
+    const track = state.music?.track;
+    const direction = track && (track.direction ?? recommendMusic(track.selections));
+    const status = direction ? `${state.music.playing ? 'Now playing' : 'Ready to play'}: ${direction.name} — ${direction.reason}` : '';
+    if ($('music-status').textContent !== status) $('music-status').textContent = status;
+  }
   if (!previous || previous.fixedAngle !== state.fixedAngle) updateControls(state);
   if (previous && previous.step === state.step && previous.phase === state.phase
     && previous.room === state.room && previous.autoPan === state.autoPan
-    && samePreferences(previous, state)) return;
+    && previous.musicPrompt === state.musicPrompt && samePreferences(previous, state)) return;
   const p = prompts[state.step];
   const { custom: preferences, noteFields, noteScope } = savedCustomPreferences(state);
-  clearKey = preferences.note && (!preferences[p.key] || noteFields.includes(p.key)) ? 'note' : p.key;
-  const custom = sanitizePreference(preferences[clearKey]);
+  clearKey = state.musicPrompt ? 'music' : preferences.note && (!preferences[p.key] || noteFields.includes(p.key)) ? 'note' : p.key;
+  const custom = sanitizePreference(state.musicPrompt ?? preferences[clearKey]);
   const { spec } = interpretCustomPreferences(state);
   const revealed = state.phase === 'reveal';
   const active = revealed ? prompts.length : state.step;
@@ -158,7 +171,7 @@ subscribe(next => {
     input.placeholder = placeholders[p.key];
     renderedStep = state.step;
   }
-  const editable = p.key === noteScope ? preferences.note : noteFields.includes(p.key) ? '' : preferences[p.key];
+  const editable = state.musicPrompt ?? (p.key === noteScope ? preferences.note : noteFields.includes(p.key) ? '' : preferences[p.key]);
   if (renderedPreference !== editable || previous?.step !== state.step) input.value = editable;
   renderedPreference = editable;
   $('custom-chip').hidden = !custom;
