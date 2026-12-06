@@ -4,6 +4,7 @@ import { recommendMusic } from './music-director.js';
 import { option, prompts, rooms } from './prompts.js';
 import { dispatch, subscribe } from './sync.js';
 import { createVoice } from './voice.js';
+import { enableAudio } from './wall-audio.js';
 
 const $ = id => document.getElementById(id);
 let state;
@@ -98,7 +99,13 @@ $('reset').onclick = () => {
 };
 $('pan').onclick = () => dispatch({ type: 'pan' });
 const musicSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-$('music-toggle').onclick = () => dispatch(state.music?.playing ? { type: 'music-stop' } : { type: 'music-play', seed: musicSeed() });
+$('music-toggle').onclick = () => {
+  if (state.music?.playing) dispatch({ type: 'music-stop' });
+  else {
+    enableAudio();
+    dispatch({ type: 'music-play', seed: musicSeed() });
+  }
+};
 $('music-regenerate').onclick = () => dispatch({ type: 'music-regenerate', seed: musicSeed() });
 
 const unavailable = () => {

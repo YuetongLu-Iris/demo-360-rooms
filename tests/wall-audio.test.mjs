@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-test('the preview wall opts in explicitly and crossfades looping audio without cancelAndHoldAtTime', async t => {
+test('the preview panel opts in explicitly and crossfades looping audio with legacy Web Audio APIs', async t => {
   const sources = [];
   const renders = [];
   const enable = new EventTarget();
@@ -12,10 +12,10 @@ test('the preview wall opts in explicitly and crossfades looping audio without c
   window.location = { search: '?embedded=1' };
   const globals = {
     BroadcastChannel: undefined,
-    document: { getElementById: () => enable },
+    document: { getElementById: id => id === 'preview-enable-music' ? enable : null },
     navigator: { userActivation: { hasBeenActive: true } },
     window,
-    AudioContext: class extends EventTarget {
+    webkitAudioContext: class extends EventTarget {
       state = 'running';
       currentTime = 1;
       createGain() { return output; }
@@ -33,13 +33,13 @@ test('the preview wall opts in explicitly and crossfades looping audio without c
         return source;
       }
     },
-    OfflineAudioContext: class {
+    webkitOfflineAudioContext: class {
       createGain() { return { ...output, gain: { ...gain, exponentialRampToValueAtTime() {} } }; }
       createOscillator() { return { frequency: {}, connect: () => output, start() {}, stop() {} }; }
       createDelay() { return { delayTime: {}, connect: () => output }; }
       createBuffer(_channels, length) { return { getChannelData: () => new Float32Array(length) }; }
       createBufferSource() { return { connect() {}, start() {}, stop() {} }; }
-      startRendering() { return new Promise(resolve => renders.push(resolve)); }
+      startRendering() { renders.push(buffer => this.oncomplete({ renderedBuffer: buffer })); }
     },
   };
   for (const [key, value] of Object.entries(globals)) {
@@ -48,12 +48,12 @@ test('the preview wall opts in explicitly and crossfades looping audio without c
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
   }
   const { dispatch } = await import('../js/sync.js');
-  await import('../js/wall-audio.js');
+  const { enableAudio } = await import('../js/wall-audio.js');
   dispatch({ type: 'music-play', seed: 1 });
   await new Promise(setImmediate);
   assert.equal(sources.length, 0);
   assert.equal(enable.hidden, false);
-  enable.dispatchEvent(new Event('click'));
+  enableAudio();
   renders.shift()({});
   await new Promise(setImmediate);
   assert.equal(sources.length, 1);
