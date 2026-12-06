@@ -1,0 +1,131 @@
+/* Dream Home: one design language for the wall, the panel and both pools.
+   Source: the Dream Home Void artifact (void.html) — white void, Liquid Glass capsules and cards,
+   Instrument Serif for Aura's voice, Outfit for everything you touch.
+   Rules are prefixed with `html` so they win over the styles tastes.js injects at runtime.
+   Look only: no element, id or behaviour is changed. */
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@200;300;400;500;600&display=swap');
+
+:root {
+  --serif: "Instrument Serif", serif;
+  --sans: "Outfit", sans-serif;
+  --void: #FBFAF7;
+  --lg-blur: 26px; --lg-sat: 185%; --lg-bright: 1.08;
+  --lg-tint: 255,255,255; --lg-tint-a: .16;
+  --lg-rim: .95; --lg-rim-w: 1.2px; --lg-sheen: .55; --lg-shadow: .18;
+  --lg-ink: #15161B;
+  --lg-quiet: rgba(21,22,27,.55);
+  --lg-chosen-glow: 0 0 1.6em rgba(255,255,255,.9), 0 0 3.2em rgba(160,190,255,.55);
+  --orb: radial-gradient(circle at 34% 28%, #ffffff 0, #f3eefc 22%, #e4dcf6 45%, #f6d7dc 68%, #cfe9ee 100%);
+  /* the teammate's tokens, mapped onto the void palette */
+  --ink: var(--lg-ink); --quiet: var(--lg-quiet); --paper: rgba(255,255,255,.5); --line: rgba(21,22,27,.1); --accent: var(--lg-ink);
+}
+
+/* ---------- the void ---------- */
+html body.panel-page, html body.pool-page { background: var(--void); color: var(--lg-ink); font-family: var(--sans); font-weight: 400; }
+html body.panel-page::before, html body.pool-page::before, html .tz-history::before {
+  content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none; filter: blur(9vmin) saturate(120%); opacity: .55;
+  background:
+    radial-gradient(28% 34% at 18% 30%, #FFB98A, transparent 70%),
+    radial-gradient(30% 36% at 46% 18%, #8FD3FF, transparent 70%),
+    radial-gradient(28% 34% at 78% 34%, #FF9EC4, transparent 70%),
+    radial-gradient(24% 30% at 58% 78%, #B8F5D0, transparent 70%);
+  animation: dreamLume 22s ease-in-out infinite alternate;
+}
+@keyframes dreamLume { from { transform: translate(-3%, 2%) scale(1); } to { transform: translate(3%, -2%) scale(1.08); } }
+html .panel, html .pool { position: relative; z-index: 0; }
+html .pool { background: transparent; }
+html .wall-page { background: var(--void); }
+
+/* ---------- type ---------- */
+html .panel h1, html .pool h1, html .tz-history h1, html .brand { font-family: var(--serif); font-weight: 400; letter-spacing: -.01em; color: var(--lg-ink); }
+html .eyebrow, html .tz-h small, html .tz-area .tz-status, html .thumb-caption, html .plan-label {
+  font-family: var(--sans); font-weight: 400; letter-spacing: .22em; text-transform: uppercase; color: var(--lg-quiet);
+}
+html .thumb-caption { font-size: .62em; }
+html .plan-label { font-size: .62em; }
+html .tz-area .tz-heard, html .intro { font-family: var(--serif); font-style: italic; font-weight: 400; color: var(--lg-quiet); }
+/* the question itself: upright Instrument Serif, like Aura's capsule on the wall */
+html .tz-cap { font: 400 1.9em/1.1 var(--serif); letter-spacing: -.01em; color: var(--lg-ink); }
+html #music-status { font-family: var(--sans); font-weight: 300; color: var(--lg-quiet); }
+
+/* ---------- Liquid Glass: one recipe for every capsule and card ---------- */
+html button.quiet, html button.secondary, html button.primary, html .tz-answers button, html .tz-pills button,
+html .tz-h, html .board-option, html .reference p, html .pill, html .custom-form input, html .tz-row input,
+html .thumb-pad, html .tz-row button, html .tz-done {
+  position: relative; isolation: isolate;
+  font-family: var(--sans); font-weight: 400; letter-spacing: .005em; color: var(--lg-ink);
+  border: 0; border-radius: 999px;
+  background: linear-gradient(180deg, rgba(var(--lg-tint), calc(var(--lg-tint-a) + .30)), rgba(var(--lg-tint), calc(var(--lg-tint-a) + .16)) 45%, rgba(var(--lg-tint), calc(var(--lg-tint-a) + .24)));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(var(--lg-bright));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(var(--lg-bright));
+  box-shadow: inset 0 0 0 var(--lg-rim-w) rgba(255,255,255,var(--lg-rim)), inset 0 1px 1px rgba(255,255,255,calc(var(--lg-sheen) + .3)),
+    inset 0 .55em .7em -.5em rgba(255,255,255,var(--lg-sheen)), 0 .1em .3em rgba(16,18,32,calc(var(--lg-shadow) * .55)), 0 .8em 2em -.5em rgba(16,18,32,var(--lg-shadow));
+  transition: transform .25s, box-shadow .3s, background .3s, color .3s, opacity .4s;
+}
+html button.quiet:active, html button.secondary:active, html .tz-answers button:active { transform: scale(.97); }
+
+/* pressed / chosen: the same glow as a chosen card on the wall */
+html button.quiet[aria-pressed=true], html .tz-times .quiet.on, html .tz-pills button.on, html .tz-answers.picked button.chosen {
+  color: var(--lg-ink); background: linear-gradient(180deg, #fff, #eee9fb);
+  box-shadow: inset 0 0 0 1.5px rgba(21,22,27,.62), inset 0 1px 1px #fff, var(--lg-chosen-glow), 0 .8em 2em -.5em rgba(16,18,32,var(--lg-shadow));
+  font-weight: 400;
+}
+html .tz-answers.picked button.chosen { transform: scale(1.06); }
+
+/* the one strong action (Begin, Build): ink glass */
+html button.primary, html .tz-answers .tz-begin, html .tz-row button {
+  color: #fff; background: linear-gradient(180deg, rgba(40,42,52,.92), rgba(21,22,27,.92));
+  box-shadow: inset 0 0 0 var(--lg-rim-w) rgba(255,255,255,.28), inset 0 1px 1px rgba(255,255,255,.35), 0 .8em 2.2em -.5em rgba(16,18,32,.45);
+}
+
+/* ---------- panel: answers = the wall's option cards ---------- */
+html .tz-answers { gap: 1.4vw; }
+html .tz-answers button { border-radius: 2.2em; min-height: 15vh; padding: .7em 1.2em; font-size: clamp(14px, 1.3em, 34px); font-weight: 500; line-height: 1.15; text-wrap: balance; overflow-wrap: break-word; }
+html .tz-area { gap: 2.4vh; }
+html .tz-answers .tz-begin { font-family: var(--sans); font-size: 2em; font-weight: 500; letter-spacing: .005em; border-radius: 999px; min-width: 10em; }
+html .tz-area .tz-talk { font-weight: 400; }
+html .tz-talk.listening { color: #fff; background: linear-gradient(180deg, #ef6b5d, #d9402f); box-shadow: inset 0 0 0 var(--lg-rim-w) rgba(255,255,255,.4), 0 0 0 .4em rgba(224,72,58,.16), 0 .8em 2em -.5em rgba(140,30,20,.4); }
+html .tz-listen .dot { background: rgba(21,22,27,.18); }
+html .tz-area .tz-links button { font-family: var(--sans); color: var(--lg-quiet); }
+html .custom-form input, html .tz-row input { padding: .55em 1.1em; color: var(--lg-ink); }
+
+/* ---------- panel: header and dock ---------- */
+html .dock { border-top: 1px solid rgba(21,22,27,.07); }
+html .dock .quiet, html .masthead .quiet { padding: .5em 1.15em; font-size: .78em; min-height: max(19px, 4.15vh); white-space: nowrap; }
+html .dock-group { gap: .35em; }
+html .dock-center { gap: .45em; }
+
+/* joystick and look pad: glass wells with Aura's orb as the thumb */
+html .thumb-pad { color: var(--lg-ink); }
+html .joystick { border-radius: 50%; }
+html .look-pad { border-radius: 1.6em; }
+html .thumb-pad.active { box-shadow: inset 0 0 0 var(--lg-rim-w) #fff, var(--lg-chosen-glow), 0 .8em 2em -.5em rgba(16,18,32,var(--lg-shadow)); }
+html .joystick-knob, html .look-dot {
+  background: var(--orb);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.9), 0 0 1.2em rgba(190,170,255,.55), 0 .3em .8em rgba(16,18,32,.22);
+}
+html .joystick-marks { color: rgba(21,22,27,.32); }
+html .look-ring { border-color: rgba(21,22,27,.22); }
+html .look-pad[aria-disabled=true] { opacity: .5; }
+
+/* ---------- left pool: your life so far ---------- */
+html .tz-history { background: var(--void); isolation: isolate; color: var(--lg-ink); font-family: var(--sans); }
+html .tz-h { border-radius: 2em; animation: tzIn 1.6s both; }
+html .tz-h i { border-radius: 1.1em; background-color: rgba(255,255,255,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.9); }
+html .tz-h b { font-family: var(--serif); font-weight: 400; }
+html .tz-h.empty { opacity: .5; animation: none; }
+
+/* ---------- right pool: floor plan + taste board ---------- */
+html .reference { border-radius: 1.6em; background: rgba(255,255,255,.4); }
+html .board-option { border-radius: 1.4em; padding: .6em .8em; }
+html .board-option span { color: var(--lg-quiet); }
+html .reference p { border-radius: 999px; padding: .4em 1em; }
+
+/* one room only: the teammate's room jump buttons are not used */
+html #room-buttons, html #studio-jump { display: none !important; }
+/* the ending: the left pool becomes a keepsake card */
+html .tz-history .tz-keep { margin: -.4em 0 .8em; font: 400 1.6em/1.2 var(--serif); color: var(--lg-quiet, #6b6a72); }
+html .tz-history.keepsake h1 { font-size: 3.2em; }
+/* the story panel: only the beat's options, Record, the joystick and the look pad (Reset stays for the operator) */
+html #music-toggle, html #music-regenerate { display: none !important; }
+html #pan, html #fixed-angle, html [data-turn] { display: none !important; }

@@ -140,6 +140,37 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def aura(self):
+        """Aura's brain: understands a free spoken/typed answer and replies with one short line (Gemini, key from .gemini-key)."""
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 8000)) or b"{}")
+            key = (ROOT / ".gemini-key").read_text().strip()
+        except Exception:
+            return self.json_response({"pick": None, "line": ""})
+        options = [o for o in body.get("options", []) if isinstance(o, dict)][:6]
+        prompt = (
+            "You are Aura, a warm, brief guide in an interactive Christmas installation where a visitor builds a cosy room of their taste. "
+            f"You asked: {str(body.get('question', ''))[:200]!r}. Options: {json.dumps([{'id': o.get('id'), 'label': o.get('label')} for o in options])}. "
+            f"The visitor said: {str(body.get('said', ''))[:300]!r}. "
+            "Return JSON only: {\"pick\": the id of the option that best matches what they meant, or null if none fits, "
+            "\"value\": the title/name they asked for if it is not an option (else null), "
+            "\"line\": one short warm reaction under 12 words, English, no emoji}."
+        )
+        req = json.dumps({"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7, "maxOutputTokens": 800}}).encode()
+        from urllib.request import Request, urlopen
+        for model in ("gemini-flash-lite-latest", "gemini-flash-latest"):
+            try:
+                r = urlopen(Request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", data=req,
+                                    headers={"Content-Type": "application/json", "x-goog-api-key": key}), timeout=6)
+                text = json.loads(r.read())["candidates"][0]["content"]["parts"][0]["text"]
+                out = json.loads(text)
+                ids = {o.get("id") for o in options}
+                return self.json_response({"pick": out.get("pick") if out.get("pick") in ids else None,
+                                           "value": str(out.get("value") or "")[:80] or None, "line": str(out.get("line") or "")[:120]})
+            except Exception:
+                continue
+        return self.json_response({"pick": None, "line": ""})
+
     def do_GET(self):
         path, name = self.route()
         if path not in ("/api/state", "/api/events"):
@@ -157,6 +188,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path, name = self.route()
+        if path == "/api/aura":
+            return self.aura()
         if path != "/api/state":
             self.send_error(HTTPStatus.NOT_FOUND)
             return

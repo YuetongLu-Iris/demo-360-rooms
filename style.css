@@ -1,7 +1,7 @@
 :root {
   color: #2a2924;
   background: #f5efe3;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--sans, "Outfit", sans-serif);
   color-scheme: light;
   --ink: #292923;
   --quiet: #655b50;
@@ -31,7 +31,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #925a00; outline-offs
   transition: opacity .8s, transform .8s, visibility .8s;
 }
 .reveal.visible { opacity: 1; visibility: visible; transform: none; }
-.reveal h1 { font-family: Georgia, serif; font-size: 1.9em; margin: .12em 0; }
+.reveal h1 { font-family: var(--serif, "Instrument Serif", serif); font-size: 1.9em; margin: .12em 0; }
 #reveal-note { font-size: .76em; color: var(--quiet); overflow-wrap: anywhere; }
 #reveal-note:not(:empty) { margin-top: .3em; }
 #enable-music { position: absolute; right: 2%; bottom: 5%; font-size: clamp(10px, 2.45vh, 52px); }
@@ -45,7 +45,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #925a00; outline-offs
 .music-controls { display: grid; justify-items: center; gap: .2em; min-width: 0; }
 #music-status { max-width: 32em; color: var(--quiet); font-size: .72em; text-align: center; }
 #music-status:empty { display: none; }
-.brand { margin-top: .1em; font-family: Georgia, serif; font-size: 1.36em; font-weight: 700; }
+.brand { margin-top: .1em; font-family: var(--serif, "Instrument Serif", serif); font-size: 1.36em; font-weight: 700; }
 .panel-content {
   min-height: 0; display: grid; align-content: center; justify-items: center;
   grid-template-rows: auto auto auto minmax(0,auto) auto auto; gap: 1.1vh;
@@ -54,7 +54,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #925a00; outline-offs
 .progress span { padding: .23em .62em; border: 1px solid var(--line); border-radius: 2em; color: var(--quiet); font-size: .68em; font-weight: 700; }
 .progress .current { background: var(--ink); border-color: var(--ink); color: white; }
 .progress .complete { background: #ead8bc; }
-.panel h1, .pool h1 { font-family: Georgia, serif; font-size: 2.65em; line-height: 1.03; text-align: center; }
+.panel h1, .pool h1 { font-family: var(--serif, "Instrument Serif", serif); font-size: 2.65em; line-height: 1.03; text-align: center; }
 .intro { color: var(--quiet); text-align: center; }
 .ideas { display: grid; gap: .34em; width: min(100%, 65em); }
 .options { width: min(100%, 65em); display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .62em; }

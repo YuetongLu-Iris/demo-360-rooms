@@ -47,6 +47,7 @@ sun.shadow.normalBias = .035;
 const fill = new THREE.DirectionalLight('#fff2d7', .75);
 fill.position.set(0, 5, 8);
 scene.add(hemi, sun, fill);
+window.dreamLights = { renderer, hemi, sun, fill };
 
 const mat = (color, roughness = .75) => new THREE.MeshStandardMaterial({ color, roughness });
 const m = {
@@ -515,6 +516,7 @@ function setTargets() {
   target.stone.copy(target.ceiling).lerp(target.wood, .17);
   target.sun.set(design.city.light).lerp(new THREE.Color(warmth), .52);
   target.hemi.copy(target.sun).lerp(target.ceiling, .65);
+  window.dream3d?.retarget?.(target); // city theme (js/city3d.js) may override the palette
 }
 function applyScene() {
   const { house, city: outside } = design;
@@ -526,6 +528,7 @@ function applyScene() {
     shownHouse = house.id;
     shownHomeKey = homeKey();
     renderer.shadowMap.needsUpdate = true;
+    window.dream3d?.rebuilt?.('home');
   }
   if (shownCity !== exteriorKey()) {
     if (city) removeCity(city);
@@ -533,6 +536,7 @@ function applyScene() {
     scene.add(city);
     shownCity = exteriorKey();
     applySky(outside);
+    window.dream3d?.rebuilt?.('city');
   }
 }
 function homeKey() {
@@ -580,6 +584,7 @@ function draw(time) {
   camera.rotation.y += angleDelta(turn - camera.rotation.y) * speed;
   camera.rotation.x += (current.pitch - .045 - camera.rotation.x) * speed;
   for (const animate of animations) animate(time);
+  window.dream3d?.tick?.(time, dt);
   renderer.render(scene, camera);
   if (!current.position && time - lastPublish > 115) {
     lastPublish = time;
@@ -587,6 +592,12 @@ function draw(time) {
   }
 }
 renderer.shadowMap.autoUpdate = false;
+// hooks for js/city3d.js (city themes, taste objects, time of day); it fills in retarget/rebuilt/tick
+window.dream3d = Object.assign(window.dream3d || {}, {
+  THREE, scene, camera, renderer, hemi, sun, fill, horizon, m, target, animations, houses,
+  get home() { return home; }, get city() { return city; }, get design() { return design; }, get state() { return current; },
+  refresh() { if (design) setTargets(); renderer.shadowMap.needsUpdate = true; },
+});
 subscribe(state => {
   const previous = current;
   current = state;
