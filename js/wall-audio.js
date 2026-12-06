@@ -1,37 +1,74 @@
-import { generateMusic } from './music.js';
+import { generateMusic, patches } from './music.js';
 import { sessionNow, subscribe } from './sync.js';
 
 const enable = document.getElementById('enable-music');
-const accompaniment = { wave: 'sine', harmonic: 2, mix: .11, attack: .08 };
 const crossfade = .36;
 let audio;
 let requested;
 let clip;
 let playing;
 
+function brushNoise(offline, sampleRate) {
+  const buffer = offline.createBuffer(1, Math.ceil(.25 * sampleRate), sampleRate);
+  const data = buffer.getChannelData(0);
+  let seed = 1;
+  let previous = 0;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const sample = seed / 2 ** 31 - 1;
+    data[i] = (sample - previous) * .5;
+    previous = sample;
+  }
+  return buffer;
+}
+
 function renderTrack(track) {
-  const { beats, notes, secondsPerBeat, patch } = generateMusic(track);
+  const { beats, notes, secondsPerBeat, brightness, room } = generateMusic(track);
   const duration = beats * secondsPerBeat;
   const sampleRate = 22050;
   const offline = new OfflineAudioContext(1, Math.ceil(duration * 2 * sampleRate), sampleRate);
+  const mix = offline.createGain();
+  mix.connect(offline.destination);
+  for (const [time, level] of [[.057, room], [.109, room * .65], [.173, room * .4]]) {
+    const reflection = offline.createDelay();
+    reflection.delayTime.value = time;
+    const wet = offline.createGain();
+    wet.gain.value = level;
+    mix.connect(reflection).connect(wet).connect(offline.destination);
+  }
+  const noise = brushNoise(offline, sampleRate);
   for (let cycle = 0; cycle < 2; cycle++) {
-    for (const { beat, pitch, length, level, lead } of notes) {
-      const { wave, harmonic, mix, attack } = lead ? patch : accompaniment;
+    for (const { beat, pitch, length, level, voice } of notes) {
       const start = cycle * duration + beat * secondsPerBeat;
       const end = start + length * secondsPerBeat;
+      const patch = patches[voice];
+      const peak = start + Math.min(patch?.attack ?? .01, (end - start) * .35);
       const envelope = offline.createGain();
       envelope.gain.setValueAtTime(0, start);
-      envelope.gain.linearRampToValueAtTime(level, start + attack);
+      envelope.gain.linearRampToValueAtTime(level, peak);
+      if (voice === 'strings' || voice === 'reed') {
+        envelope.gain.setValueAtTime(level, end - Math.min(.1, (end - peak) * .5));
+      } else {
+        envelope.gain.exponentialRampToValueAtTime(level * .32, peak + (end - peak) * .44);
+      }
       envelope.gain.exponentialRampToValueAtTime(.0001, end);
-      envelope.connect(offline.destination);
+      envelope.connect(mix);
+      if (!patch) {
+        const brush = offline.createBufferSource();
+        brush.buffer = noise;
+        brush.connect(envelope);
+        brush.start(start, (Math.floor(beat * 317) % 83) / 1000);
+        brush.stop(end);
+        continue;
+      }
       const hz = 440 * 2 ** ((pitch - 69) / 12);
-      for (const [frequency, volume, type] of [[hz, 1 - mix, wave], [hz * harmonic, mix, 'sine']]) {
+      for (const [ratio, volume] of patch.partials) {
+        if (hz * ratio >= sampleRate / 2) continue;
         const osc = offline.createOscillator();
-        const voice = offline.createGain();
-        osc.frequency.value = frequency;
-        osc.type = type;
-        voice.gain.value = volume;
-        osc.connect(voice).connect(envelope);
+        const partial = offline.createGain();
+        osc.frequency.value = hz * ratio;
+        partial.gain.value = volume * (ratio > 1.1 ? brightness : 1);
+        osc.connect(partial).connect(envelope);
         osc.start(start);
         osc.stop(end);
       }
@@ -99,7 +136,7 @@ enable.addEventListener('click', enableAudio);
 subscribe(state => {
   const track = state.music?.track;
   requested = state.music?.playing && track ? {
-    ...track, key: JSON.stringify([track.seed, track.selections.house, track.selections.city, track.selections.tone]), startedAt: state.music.startedAt,
+    ...track, key: JSON.stringify(track), startedAt: state.music.startedAt,
   } : null;
   if (requested && !audio && window.parent === window && navigator.userActivation?.hasBeenActive) enableAudio();
   else update();

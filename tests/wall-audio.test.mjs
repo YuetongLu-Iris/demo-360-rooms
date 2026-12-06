@@ -36,6 +36,9 @@ test('the preview wall opts in explicitly and crossfades looping audio without c
     OfflineAudioContext: class {
       createGain() { return { ...output, gain: { ...gain, exponentialRampToValueAtTime() {} } }; }
       createOscillator() { return { frequency: {}, connect: () => output, start() {}, stop() {} }; }
+      createDelay() { return { delayTime: {}, connect: () => output }; }
+      createBuffer(_channels, length) { return { getChannelData: () => new Float32Array(length) }; }
+      createBufferSource() { return { connect() {}, start() {}, stop() {} }; }
       startRendering() { return new Promise(resolve => renders.push(resolve)); }
     },
   };

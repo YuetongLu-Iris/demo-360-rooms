@@ -1,5 +1,6 @@
 import { EMPTY_CUSTOM, hasCustomExtras, parseDreamPrompt, preferredHouse, promptPreferenceFields, sanitizePreference, savedCustomPreferences } from './custom.js';
 import { cameraPosition, roomForPosition, walk } from './navigation.js';
+import { musicCues, recommendMusic } from './music-director.js';
 import { option, prompts, rooms } from './prompts.js';
 import { matchTranscript } from './voice.js';
 export function initialState(now = Date.now()) {
@@ -14,17 +15,21 @@ export function cameraInputKey({ room, yaw, pitch, autoPan, panStart, fixedAngle
 const boundPitch = value => Math.max(-.75, Math.min(.75, value));
 function musicTrack(state, seed) {
   const { custom } = savedCustomPreferences(state);
-  return { seed, selections: {
+  const selections = {
     house: preferredHouse(state),
     city: matchTranscript(custom.city).city ?? state.selections.city,
     tone: matchTranscript(custom.tone).tone ?? state.selections.tone,
-  } };
+  };
+  return { seed, selections, direction: recommendMusic({
+    ...selections, cityText: custom.city, toneText: custom.tone, prompt: state.musicPrompt ?? custom.note,
+  }) };
 }
 function updateMusic(state, now) {
   const currentTrack = state.music?.track;
   if (!currentTrack) return state;
   const track = musicTrack(state, (currentTrack.seed + 1) >>> 0);
-  if (prompts.every(({ key }) => currentTrack.selections[key] === track.selections[key])) return state;
+  if (prompts.every(({ key }) => currentTrack.selections[key] === track.selections[key])
+    && JSON.stringify(currentTrack.direction) === JSON.stringify(track.direction)) return state;
   return { ...state, music: { ...state.music, track, startedAt: state.music.playing ? now : null } };
 }
 export function reduce(state, action, now = Date.now()) {
@@ -37,6 +42,7 @@ export function reduce(state, action, now = Date.now()) {
       const { custom, noteFields, noteScope } = savedCustomPreferences(state);
       let customNoteFields = noteFields;
       let customNoteScope = noteScope;
+      let musicPrompt = state.musicPrompt ?? null;
       const separate = key => { customNoteFields = customNoteFields.filter(field => field !== key); };
       for (const p of prompts) {
         const value = action.selections?.[p.key];
@@ -50,24 +56,41 @@ export function reduce(state, action, now = Date.now()) {
         for (const key of customNoteFields) custom[key] = '';
         customNoteFields = [];
         custom.note = '';
+        musicPrompt = null;
+      } else if (action.type === 'clear-custom' && action.key === 'music') {
+        musicPrompt = null;
       } else if (action.type === 'custom' && action.key === 'note') {
         const spec = parseDreamPrompt(action.text);
-        const patch = promptPreferenceFields(spec, action.scope);
-        const replacing = noteScope !== null && action.scope === noteScope;
-        if (replacing) for (const key of customNoteFields) custom[key] = '';
-        Object.assign(custom, patch);
-        if (replacing || hasCustomExtras(spec) || !hasCustomExtras(parseDreamPrompt(custom.note))) {
-          custom.note = spec.text;
-          customNoteFields = Object.keys(patch);
-          customNoteScope = action.scope;
-        } else for (const key of Object.keys(patch)) separate(key);
+        const cues = musicCues(spec.text);
+        const hasMusicCues = Boolean(cues.style || cues.instrument || cues.moods.length);
+        const directMusic = cues.style || cues.instrument || /\b(?:music|soundtrack|playlist)\b/i.test(spec.text)
+          || cues.moods.some(([pattern]) => spec.text.toLowerCase().match(pattern)?.[0] === spec.text.toLowerCase());
+        const musicOnly = hasMusicCues && directMusic && !spec.house && !spec.city && !spec.tone
+          && !hasCustomExtras({ ...spec, props: spec.props.filter(prop => prop.id !== 'piano' || cues.instrument !== 'piano') });
+        if (musicOnly) {
+          musicPrompt = spec.text;
+        } else {
+          const patch = promptPreferenceFields(spec, action.scope);
+          const replacing = noteScope !== null && action.scope === noteScope;
+          if (replacing) for (const key of customNoteFields) custom[key] = '';
+          Object.assign(custom, patch);
+          if (replacing || hasCustomExtras(spec) || !hasCustomExtras(parseDreamPrompt(custom.note))) {
+            custom.note = spec.text;
+            customNoteFields = Object.keys(patch);
+            customNoteScope = action.scope;
+            musicPrompt = null;
+          } else {
+            for (const key of Object.keys(patch)) separate(key);
+            if (hasMusicCues) musicPrompt = spec.text;
+          }
+        }
       } else if (action.type !== 'select' && Object.hasOwn(EMPTY_CUSTOM, action.key)) {
         custom[action.key] = action.type === 'custom' ? sanitizePreference(action.text) : '';
         separate(action.key);
       }
       if (!customNoteFields.length && !hasCustomExtras(parseDreamPrompt(custom.note))) custom.note = '';
       if (!custom.note) customNoteScope = null;
-      const updated = updateMusic({ ...state, phase: 'choose', selections: next, custom, customNoteFields, customNoteScope }, now);
+      const updated = updateMusic({ ...state, phase: 'choose', selections: next, custom, customNoteFields, customNoteScope, musicPrompt }, now);
       return preferredHouse(updated) === preferredHouse(state) ? updated : { ...updated, position: null };
     }
     case 'step': return { ...state, phase: 'choose', step: state.phase === 'reveal' ? prompts.length - 1 : Math.min(prompts.length - 1, Math.max(0, state.step + action.delta)) };

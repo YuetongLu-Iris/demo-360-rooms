@@ -42,6 +42,9 @@ button:focus-visible, a:focus-visible { outline: 3px solid #925a00; outline-offs
   font-size: clamp(8px, min(1.65vw, 2.25vh), 50px);
 }
 .masthead { display: flex; align-items: center; justify-content: space-between; gap: .45em; }
+.music-controls { display: grid; justify-items: center; gap: .2em; min-width: 0; }
+#music-status { max-width: 32em; color: var(--quiet); font-size: .72em; text-align: center; }
+#music-status:empty { display: none; }
 .brand { margin-top: .1em; font-family: Georgia, serif; font-size: 1.36em; font-weight: 700; }
 .panel-content {
   min-height: 0; display: grid; align-content: center; justify-items: center;

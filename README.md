@@ -24,9 +24,11 @@ The wall needs hardware-accelerated WebGL 2. The panel works by touch or mouse; 
 
 ## AI soundtrack
 
-Use **Start Music** on the panel at any stage. In the venue preview, click **Enable Sound** on the embedded wall to opt in. On the standalone wall, click **Enable Sound** if the browser blocks autoplay. Changing the house, city, or tone updates the instrument, tempo and key, or harmony and rhythm, respectively. If music is playing, it crossfades to the new soundtrack; if it is stopped, it stays quiet. **Regenerate Music** makes another variation for the current settings. Resetting the experience turns music off. If using the preview alongside the real wall, enable sound only on the display connected to the speakers.
+Use **Start Music** on the panel at any stage. The panel names the style and explains why it was picked. In the venue preview, click **Enable Sound** on the embedded wall to opt in. On the standalone wall, click **Enable Sound** if the browser blocks autoplay. Changing the house, city, palette or a musical cue crossfades to the new soundtrack; stopped music stays quiet. **Regenerate Music** makes a new variation in the same style. Resetting turns music off. If using the preview alongside the real wall, enable sound only on the display connected to the speakers.
 
-Music is generated locally with a small neural network trained on original melodies and played with Web Audio synthesis. It needs no keys, downloads, or internet access. Run `python3 train_music.py` only if you want to retrain the bundled model.
+The local music director pairs New York with Broadway swing jazz, Paris with musette waltz, Tokyo with city pop, Los Angeles with neo-soul, Miami and coastal settings with bossa nova, Lisbon with acoustic fado, and San Francisco with lo-fi. House type and palette shape the register, tempo, and warmth. Use the same prompt bar to guide the sound, for example **“a loft in New York with upbeat swing”** or **“a villa in Paris at golden hour with solo piano.”** Explicit genres override the location; moods and instruments adapt the arrangement.
+
+The soundtrack is composed and synthesized locally with Web Audio. City pop and lo-fi use the bundled neural melody model trained on original melodies, constrained to the arrangement’s chords. No keys, downloads, or internet access are needed. Run `python3 train_music.py` only if you want to retrain the model.
 
 ## Artwork
 

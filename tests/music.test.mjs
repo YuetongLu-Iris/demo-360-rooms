@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { generateMusic } from '../js/music.js';
+import { recommendMusic } from '../js/music-director.js';
+import { generateMusic, patches } from '../js/music.js';
 import { prompts } from '../js/prompts.js';
 import { initialState, reduce } from '../js/state.js';
 
@@ -41,17 +42,63 @@ test('uses recognized custom design settings but does not restart for furniture-
   assert.equal(preset.music.startedAt, 400);
 });
 
-test('house patches, city tempos and keys, and tone accompaniment patterns distinguish every option', () => {
+test('house arrangements, city tempos and keys, and palette settings distinguish every option', () => {
   const { selections } = initialState();
   const signatures = {
-    house: track => track.patch,
+    house: track => [track.room, track.brightness, track.notes.some(note => note.part === 'pad')],
     city: track => [track.secondsPerBeat, track.notes[0].pitch],
-    tone: track => track.notes.filter(note => note.level === .09 && note.beat < 4).map(note => note.beat),
+    tone: track => [track.brightness, track.secondsPerBeat],
   };
   for (const { key, options } of prompts) {
     const profiles = options.map(({ id }) => signatures[key](generateMusic({ seed: 1, selections: { ...selections, [key]: id } })));
     assert.equal(new Set(profiles.map(profile => JSON.stringify(profile))).size, options.length, key);
   }
+});
+
+test('city profiles arrange distinct harmonies, meters, rhythms and lead timbres', () => {
+  const { selections } = initialState();
+  const cities = [
+    ['New York', 'swing', 4, 'piano'], ['Paris', 'musette', 3, 'reed'],
+    ['Tokyo', 'city_pop', 4, 'rhodes'], ['Los Angeles', 'neo_soul', 4, 'rhodes'],
+    ['Miami', 'bossa', 4, 'nylon'], ['Lisbon', 'fado', 4, 'nylon'], ['San Francisco', 'lofi', 4, 'rhodes'],
+  ];
+  const meters = [];
+  for (const [cityText, id, meter, lead] of cities) {
+    const direction = recommendMusic({ ...selections, cityText });
+    assert.equal(direction.id, id);
+    assert.match(direction.reason, /arrangement/);
+    const song = generateMusic({ seed: 1, selections, direction });
+    assert.equal(song.meter, meter);
+    assert.equal(song.beats, 8 * meter);
+    assert.equal(song.leadVoice, lead);
+    assert.ok(patches[lead].partials.length >= 4);
+    meters.push(song.secondsPerBeat);
+    const bass = song.notes.filter(note => note.part === 'bass' && note.beat < meter);
+    if (id === 'swing') {
+      assert.deepEqual(bass.map(note => note.beat), [0, 1, 2, 3]);
+      const roots = [0, 4, 8].map(beat => song.notes.find(note => note.part === 'bass' && note.beat === beat).pitch % 12);
+      assert.deepEqual(roots.map(pitch => (pitch - roots[2] + 12) % 12), [2, 7, 0]);
+    }
+    if (id === 'musette') assert.deepEqual(bass.map(note => note.beat), [0]);
+  }
+  assert.equal(new Set(meters).size, cities.length);
+});
+
+test('the music director responds to prompt-only genre, mood and instrument requests without losing the design', () => {
+  const started = reduce(initialState(), { type: 'music-play', seed: 2 }, 100);
+  const paris = reduce(started, { type: 'custom', key: 'note', scope: 'city', text: 'a villa in Paris with a piano' }, 200);
+  assert.equal(paris.music.track.direction.id, 'musette');
+  const changed = reduce(paris, { type: 'custom', key: 'note', scope: 'city', text: 'calm bossa nova with solo piano at night' }, 300);
+  assert.deepEqual(changed.custom, paris.custom);
+  assert.equal(changed.music.track.direction.id, 'bossa');
+  assert.equal(changed.music.track.direction.instrument, 'piano');
+  assert.ok(changed.music.track.direction.mood.energy < paris.music.track.direction.mood.energy);
+  assert.match(changed.music.track.direction.reason, /calm, after dark/);
+  assert.equal(changed.music.startedAt, 300);
+  const stopped = reduce(changed, { type: 'music-stop' });
+  const cleared = reduce(stopped, { type: 'clear-custom', key: 'music' }, 400);
+  assert.equal(cleared.music.track.direction.id, 'musette');
+  assert.equal(cleared.music.playing, false);
 });
 
 test('a sky blue prompt with a piano selects the coastal soundtrack', () => {
@@ -71,7 +118,8 @@ test('regenerates a different melody, sharing a deterministic track across displ
   assert.ok(regenerated.music.playing);
   const original = generateMusic(playing.music.track);
   const fresh = generateMusic(regenerated.music.track);
-  const melody = track => track.notes.filter(note => note.level === .17).map(({ beat, pitch }) => ({ beat, pitch }));
+  assert.deepEqual(regenerated.music.track.direction, playing.music.track.direction);
+  const melody = track => track.notes.filter(note => note.part === 'melody').map(({ beat, pitch }) => ({ beat, pitch }));
   assert.ok(melody(fresh).length > 0);
   assert.notDeepEqual(melody(original), melody(fresh));
   assert.deepEqual(fresh, generateMusic(JSON.parse(JSON.stringify(regenerated.music.track))));
