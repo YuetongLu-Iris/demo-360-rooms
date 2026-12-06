@@ -1,0 +1,79 @@
+import { EMPTY_CUSTOM, hasCustomExtras, parseDreamPrompt, preferredHouse, promptPreferenceFields, sanitizePreference, savedCustomPreferences } from './custom.js';
+import { cameraPosition, roomForPosition, walk } from './navigation.js';
+import { option, prompts, rooms } from './prompts.js';
+export function initialState(now = Date.now()) {
+  return { phase: 'attract', step: 0, selections: Object.fromEntries(prompts.map(p => [p.key, p.options[0].id])), custom: { ...EMPTY_CUSTOM }, customNoteFields: [], room: 'living', autoPan: true, fixedAngle: false, position: null, yaw: 0, pitch: 0, panStart: now };
+}
+export function cameraYaw(state, now) {
+  return state.yaw + (state.autoPan && !state.fixedAngle ? Math.max(0, now - state.panStart) * .000055 : 0);
+}
+export function cameraInputKey({ room, yaw, pitch, autoPan, panStart, fixedAngle, position }) {
+  return JSON.stringify([room, yaw, pitch, autoPan, panStart, Boolean(fixedAngle), position?.x, position?.z]);
+}
+const boundPitch = value => Math.max(-.75, Math.min(.75, value));
+export function reduce(state, action, now = Date.now()) {
+  switch (action.type) {
+    case 'start': return { ...state, phase: 'choose', step: 0 };
+    case 'select':
+    case 'custom':
+    case 'clear-custom': {
+      const next = { ...state.selections };
+      const { custom, noteFields, noteScope } = savedCustomPreferences(state);
+      let customNoteFields = noteFields;
+      let customNoteScope = noteScope;
+      const separate = key => { customNoteFields = customNoteFields.filter(field => field !== key); };
+      for (const p of prompts) {
+        const value = action.selections?.[p.key];
+        if (option(p.key, value)) {
+          next[p.key] = value;
+          custom[p.key] = '';
+          separate(p.key);
+        }
+      }
+      if (action.type === 'clear-custom' && action.key === 'note') {
+        for (const key of customNoteFields) custom[key] = '';
+        customNoteFields = [];
+        custom.note = '';
+      } else if (action.type === 'custom' && action.key === 'note') {
+        const spec = parseDreamPrompt(action.text);
+        const patch = promptPreferenceFields(spec, action.scope);
+        const replacing = noteScope !== null && action.scope === noteScope;
+        if (replacing) for (const key of customNoteFields) custom[key] = '';
+        Object.assign(custom, patch);
+        if (replacing || hasCustomExtras(spec) || !hasCustomExtras(parseDreamPrompt(custom.note))) {
+          custom.note = spec.text;
+          customNoteFields = Object.keys(patch);
+          customNoteScope = action.scope;
+        } else for (const key of Object.keys(patch)) separate(key);
+      } else if (action.type !== 'select' && Object.hasOwn(EMPTY_CUSTOM, action.key)) {
+        custom[action.key] = action.type === 'custom' ? sanitizePreference(action.text) : '';
+        separate(action.key);
+      }
+      if (!customNoteFields.length && !hasCustomExtras(parseDreamPrompt(custom.note))) custom.note = '';
+      if (!custom.note) customNoteScope = null;
+      const updated = { ...state, phase: 'choose', selections: next, custom, customNoteFields, customNoteScope };
+      return preferredHouse(updated) === preferredHouse(state) ? updated : { ...updated, position: null };
+    }
+    case 'step': return { ...state, phase: 'choose', step: state.phase === 'reveal' ? prompts.length - 1 : Math.min(prompts.length - 1, Math.max(0, state.step + action.delta)) };
+    case 'reveal': return { ...state, phase: 'reveal', step: prompts.length - 1 };
+    case 'room': return Object.hasOwn(rooms, action.room) ? {
+      ...state, room: action.room, position: null, yaw: state.fixedAngle ? state.yaw : 0,
+      pitch: state.fixedAngle ? state.pitch : 0, panStart: now + 4000,
+    } : state;
+    case 'turn': return { ...state, yaw: cameraYaw(state, now) + (action.yaw ?? 0), pitch: boundPitch(state.pitch + (action.pitch ?? 0)), panStart: now + 4000 };
+    case 'fixed-angle': return { ...state, yaw: cameraYaw(state, now), fixedAngle: !state.fixedAngle, panStart: now + 4000 };
+    case 'navigate': {
+      const heading = cameraYaw(state, now);
+      const yaw = heading + (state.fixedAngle ? 0 : action.yaw);
+      const house = preferredHouse(state);
+      const position = walk(house, cameraPosition(state, heading), yaw, action.strafe, action.forward, action.dt);
+      return {
+        ...state, yaw, position, room: roomForPosition(house, position.x), panStart: now + 4000,
+        pitch: state.fixedAngle ? state.pitch : boundPitch(state.pitch + action.pitch),
+      };
+    }
+    case 'pan': return { ...state, yaw: cameraYaw(state, now), autoPan: !state.autoPan, panStart: now };
+    case 'reset': return initialState(now);
+    default: return state;
+  }
+}

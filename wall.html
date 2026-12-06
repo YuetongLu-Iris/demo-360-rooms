@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projection wall · Dream Home</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body class="wall-page">
+  <canvas id="wall" aria-label="Your Dream Home room visualization"></canvas>
+  <div id="scene-transition" aria-hidden="true"></div>
+  <div id="reveal" class="reveal" aria-live="polite">
+    <p class="eyebrow">Make yourself at home</p>
+    <h1>Your Dream Home</h1>
+    <p id="reveal-caption"></p>
+    <p id="reveal-note"></p>
+  </div>
+  <p id="webgl-error" hidden>The room display needs WebGL 2. Open it in a hardware-accelerated browser.</p>
+  <script type="module" src="./js/wall.js"></script>
+</body>
+</html>

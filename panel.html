@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Control panel · Dream Home</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body class="panel-page">
+  <main class="panel">
+    <header class="masthead">
+      <div><p class="eyebrow">Dream Home Studio</p><p class="brand">A place of your own.</p></div>
+      <button type="button" class="quiet" id="reset">Reset / Attract</button>
+    </header>
+    <section class="panel-content" aria-labelledby="question">
+      <div class="progress" id="progress" aria-label="Prompt progress"></div>
+      <h1 id="question"></h1>
+      <p class="intro" id="intro"></p>
+      <div class="ideas">
+        <p class="eyebrow">Quick-pick inspiration</p>
+        <div class="options" id="options"></div>
+      </div>
+      <div class="custom-controls">
+        <form class="custom-form" id="custom-form">
+          <label class="sr-only" for="custom-input">Your custom preference</label>
+          <input id="custom-input" type="text" autocomplete="off" enterkeyhint="done">
+          <button type="submit" class="secondary">Apply</button>
+          <button type="button" class="secondary" id="voice">Tap to Speak</button>
+        </form>
+        <div class="preference-status">
+          <div class="custom-chip" id="custom-chip" hidden><span id="custom-value"></span><button type="button" id="clear-custom" aria-label="Clear custom preference">×</button></div>
+          <div id="custom-tags" class="custom-tags" aria-label="Recognized details"></div>
+          <output id="transcript" class="pill" aria-live="polite">Make it your own</output>
+          <output id="voice-status" class="sr-only" role="status"></output>
+        </div>
+      </div>
+      <div class="navigation">
+        <button type="button" class="secondary" id="previous">Previous</button>
+        <button type="button" class="primary" id="build">Build My Room</button>
+        <button type="button" class="secondary" id="next">Next</button>
+      </div>
+    </section>
+    <footer class="dock" aria-label="PUBG-style wall camera controls">
+      <div class="thumb-control">
+        <div id="move-joystick" class="thumb-pad joystick" role="group" aria-label="Move joystick">
+          <span class="joystick-marks" aria-hidden="true"><i>▲</i><i>▶</i><i>▼</i><i>◀</i></span>
+          <span id="move-knob" class="joystick-knob" aria-hidden="true"></span>
+        </div>
+        <span class="thumb-caption">Move · WASD / Arrows</span>
+      </div>
+      <div class="dock-center">
+        <div class="dock-group" aria-label="Jump to room"><div id="room-buttons" class="dock-group"></div><button type="button" class="quiet" id="studio-jump" hidden>Work Studio</button></div>
+        <div class="dock-group">
+          <button type="button" class="quiet" id="pan" aria-pressed="true">Auto-Pan: On</button>
+          <button type="button" class="quiet" id="fixed-angle" aria-pressed="false">Fixed: Off</button>
+        </div>
+        <div class="dock-group">
+          <button type="button" class="quiet" data-turn="left" aria-label="Look Left 45 degrees">↶ −45°</button>
+          <button type="button" class="quiet" data-turn="right" aria-label="Look Right 45 degrees">↷ +45°</button>
+          <button type="button" class="quiet" data-turn="up" aria-label="Look Up">↑ <span>Up</span></button>
+          <button type="button" class="quiet" data-turn="down" aria-label="Look Down">↓ <span>Down</span></button>
+        </div>
+      </div>
+      <div class="thumb-control">
+        <div id="look-pad" class="thumb-pad look-pad" role="group" aria-label="Drag to look 360 degrees">
+          <span class="look-ring" aria-hidden="true"></span><span id="look-dot" class="look-dot" aria-hidden="true"></span>
+        </div>
+        <span class="thumb-caption">Look · Drag 360°</span>
+      </div>
+    </footer>
+  </main>
+  <script type="module" src="./js/panel.js"></script>
+</body>
+</html>
