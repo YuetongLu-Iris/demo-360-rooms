@@ -50,7 +50,7 @@ const hues = [
   [/\b(?:forest[ -]+green|sage|emerald|forest|green)\b/i, '#76a485'],
   [/\b(?:blush|rose|pink)\b/i, '#d98da9'],
   [/\b(?:coral|peach|terracotta|terra cotta)\b/i, '#d48c72'],
-  [/\b(?:navy|cobalt|sky|blue)\b/i, '#7098c9'],
+  [/\b(?:navy|cobalt|sky(?:[ -]+blue)?|blue)\b/i, '#7098c9'],
   [/\b(?:gold|amber|mustard|yellow)\b/i, '#d4aa57'],
   [/\b(?:cream|ivory|white)\b/i, '#e3d9bd'],
 ];

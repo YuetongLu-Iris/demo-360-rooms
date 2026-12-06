@@ -54,6 +54,14 @@ test('house patches, city tempos and keys, and tone accompaniment patterns disti
   }
 });
 
+test('a sky blue prompt with a piano selects the coastal soundtrack', () => {
+  const started = reduce(initialState(), { type: 'music-play', seed: 1 }, 100);
+  const updated = reduce(started, { type: 'custom', key: 'note', scope: 'tone', text: 'sky blue and a piano' }, 200);
+  assert.equal(updated.custom.tone, 'sky blue');
+  assert.equal(updated.music.track.selections.tone, 'coastal_sand');
+  assert.equal(updated.music.startedAt, 200);
+});
+
 test('regenerates a different melody, sharing a deterministic track across displays', () => {
   const state = initialState();
   const first = reduce(state, { type: 'music-regenerate', seed: 17 });
