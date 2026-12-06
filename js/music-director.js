@@ -120,19 +120,19 @@ const fuzzyMoods = [
   ['mysterious', 8], ['festive', 9], ['ethereal', 10], ['nostalgic', 12],
 ];
 
-function matches(text, entries) {
+function matches(text, entries, mention = 'findIndex') {
   const found = entries.flatMap(([id, name, pattern]) => [...text.matchAll(new RegExp(pattern, 'g'))]
     .map(match => ({ id, name, cue: match[0], start: match.index, end: match.index + match[0].length })));
   return found.sort((a, b) => b.cue.length - a.cue.length).reduce((result, match) => {
     if (!result.some(other => match.start < other.end && other.start < match.end)) result.push(match);
     return result;
-  }, []).sort((a, b) => a.start - b.start).filter((match, index, all) => all.findIndex(other => other.id === match.id) === index);
+  }, []).sort((a, b) => a.start - b.start).filter((match, index, all) => all[mention](other => other.id === match.id) === index);
 }
 
 export function musicCues(prompt = '') {
   const text = prompt.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').replace(/[‐‑–—]/g, '-').trim();
   const tokens = text.match(/[a-z]{5,}/g) ?? [];
-  const genres = matches(text, styles);
+  const genres = matches(text, styles, 'findLastIndex');
   const feelings = moods.filter(([pattern]) => pattern.test(text));
   if (!genres.length) {
     for (const [word, id] of fuzzyStyles) {

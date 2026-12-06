@@ -167,6 +167,14 @@ test('ambiguous genre names match in musical context without taking over design 
   }
 });
 
+test('the last mention of a repeated genre determines style priority', () => {
+  const { selections } = initialState();
+  const direction = recommendMusic({ ...selections, prompt: 'jazz, then lo-fi, then jazz' });
+  assert.equal(direction.id, 'swing');
+  assert.equal(direction.blend, 'lofi');
+  assert.match(direction.reason, /^Requested: lo-fi \+ jazz/);
+});
+
 test('a sunset cue in a standalone genre request leaves the saved home and extras intact', () => {
   const describe = (state, text) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text });
   const home = describe(initialState(), 'a villa in Paris with 4 bedrooms and a dog');
