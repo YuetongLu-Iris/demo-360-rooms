@@ -3,6 +3,7 @@ const directions = new Map([
 ]);
 const arrows = new Map([['arrowup', 'w'], ['arrowdown', 's'], ['arrowleft', 'a'], ['arrowright', 'd']]);
 const inputKey = event => event.key.toLowerCase();
+export const isEditingText = target => Boolean(target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName));
 
 export function installControls(dispatch, getState) {
   const joystick = document.getElementById('move-joystick');
@@ -81,8 +82,7 @@ export function installControls(dispatch, getState) {
   const fixed = document.getElementById('fixed-angle');
   fixed.addEventListener('click', toggleFixed);
   window.addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.target?.isContentEditable
-      || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || isEditingText(event.target)) return;
     const key = inputKey(event);
     if (directions.has(key) || arrows.has(key)) held.add(key);
     else if (!event.repeat && key === 'f') toggleFixed();
@@ -91,6 +91,7 @@ export function installControls(dispatch, getState) {
     event.preventDefault();
   });
   window.addEventListener('keyup', event => held.delete(inputKey(event)));
+  window.addEventListener('focusin', event => { if (isEditingText(event.target)) held.clear(); });
   window.addEventListener('blur', () => {
     held.clear();
     move.release();
