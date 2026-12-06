@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isEditingText } from '../js/controls.js';
-import { CUSTOM_LIMIT, interpretCustomPreferences, parseDreamPrompt, promptTags, suiteLabel } from '../js/custom.js';
+import { CUSTOM_LIMIT, interpretCustomPreferences, parseDreamPrompt, preferredHouse, promptTags, suiteLabel } from '../js/custom.js';
 import { customFeatures, generatedPlan, petPositions, roomCenter } from '../js/layout.js';
 import { initialState, reduce } from '../js/state.js';
 import { interpretTranscript } from '../js/voice.js';
@@ -69,6 +69,18 @@ test('0003: the Work Studio jump targets the west room even when five bedrooms a
   assert.equal(plan.main.bedroom, 'Work Studio');
   assert.deepEqual(plan.rooms.map(r => r.label), ['Bed 1', 'Bed 2', 'Bed 3', 'Bed 4', 'Bed 5']);
   assert.equal(customFeatures(design.house.id, design.spec).find(prop => prop.id === 'desk').x, roomCenter(design.house.id, 'bedroom'));
+});
+
+test('0004: an explicit townhouse takes priority and a work studio does not select a condo', () => {
+  for (const text of ['Townhouse with a work studio', 'Work studio and a townhouse']) {
+    assert.equal(preferredHouse(apply(text)), 'townhouse_loft');
+    assert.equal(preferredHouse({ ...initialState(), custom: { house: text } }), 'townhouse_loft');
+  }
+  const mansion = reduce(initialState(), { type: 'select', selections: { house: 'mansion' } });
+  assert.equal(preferredHouse(apply('A studio for work', 'house', mansion)), 'mansion');
+  const apartment = interpretCustomPreferences(apply('Studio apartment'));
+  assert.equal(apartment.house.id, 'condo');
+  assert.equal(apartment.spec.rooms.some(r => r.id === 'studio'), false);
 });
 
 test('the floor plan lays out all requested bedrooms, bathrooms, and specialty rooms', () => {

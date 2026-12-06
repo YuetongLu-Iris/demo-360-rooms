@@ -13,11 +13,16 @@ export function samePreferences(a, b) {
     && JSON.stringify(a.customNoteFields) === JSON.stringify(b.customNoteFields));
 }
 
-const shells = [
+const explicitShells = [
   [/\b(?:villa|palace|mansion|estate)\b/i, 'mansion'],
-  [/\b(?:penthouse|studio|condo|apartment|minimalist|modern)\b/i, 'condo'],
+  [/\b(?:penthouse|condo|apartment|studio flat)\b/i, 'condo'],
   [/\b(?:loft|town\s?house|treehouse|tree house)\b/i, 'townhouse_loft'],
-  [/\b(?:cabin|cottage|cozy|botanical|plants?|single family)\b/i, 'single_family'],
+  [/\b(?:cabin|cottage|single[ -]family)\b/i, 'single_family'],
+];
+const shells = [
+  ...explicitShells,
+  [/\b(?:minimalist|modern)\b/i, 'condo'],
+  [/\b(?:cozy|botanical|plants?)\b/i, 'single_family'],
 ];
 export function preferredHouse(state) {
   const wording = state.custom?.house || (state.customNoteFields ? '' : parseDreamPrompt(state.custom?.note).house);
@@ -56,7 +61,7 @@ const finishes = [
   [/\bconcrete\b/i, '#c0c1bd'],
 ];
 const specialty = [
-  ['studio', 'Work Studio', /\b(?:studio|office|workspace|work space)\b/i],
+  ['studio', 'Work Studio', /\b(?:studio(?!\s+(?:apartment|flat)\b)|office|workspace|work space)\b/i],
   ['library', 'Library', /\b(?:library|study)\b/i],
   ['gym', 'Gym', /\b(?:gym|yoga|fitness)\b/i],
   ['music', 'Music Room', /\bmusic room\b/i],
@@ -103,7 +108,10 @@ export function parseDreamPrompt(value) {
   const tone = [...new Set([...modifiers, ...colors])].join(' ');
   const opening = text.split(/[,;]|\s+(?=in\b|near\b|overlooking\b|with\b|and\b)/i)[0]
     .replace(/^(?:i\s+(?:really\s+)?(?:want|would like|prefer)\s+(?:like\s+)?)?(?:a[n]?\s+)?/i, '').trim();
-  const house = shells.some(([pattern]) => pattern.test(opening)) ? opening : '';
+  const explicit = explicitShells.map(([pattern]) => description.match(pattern)?.[0]).find(Boolean);
+  const house = explicit
+    ? explicitShells.some(([pattern]) => pattern.test(opening)) ? opening : explicit
+    : shells.some(([pattern]) => pattern.test(opening)) ? opening : '';
   const rooms = collect(specialty, description);
   const props = collect(furniture, description);
   if (rooms.some(r => r.id === 'studio') && !props.some(p => p.id === 'desk')) props.unshift({ id: 'desk', label: 'Desk' });
