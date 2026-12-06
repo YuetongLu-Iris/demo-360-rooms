@@ -26,7 +26,7 @@ The wall needs hardware-accelerated WebGL 2. The panel works by touch or mouse; 
 
 Choose a song during Aura’s story and select **Play it**. If the song has a preview, it plays through the venue preview on one laptop or through the standalone wall computer in a multi-display setup. After **Play it**, use **Stop song** or **Start song** on the control panel. The standalone control panel does not play the song itself.
 
-The city and turning on the lights are required; the canvas, song, movie, and book can be skipped. Aura uses the browser’s speech voice when available. If no voices are available or speech fails to start, the built-in instructions fall back to bundled audio clips (generated with Flite’s SLT voice). Dynamic replies have no bundled clip. The control panel plays Aura’s voice in both the venue preview and multi-display setup; keep sound enabled on the panel computer.
+The city and turning on the lights are required. Use **Skip** directly below the choices on the canvas, song, movie, and book questions. Aura uses the browser’s speech synthesis on the control panel in both the venue preview and multi-display setup. Keep sound enabled on the panel computer; if the browser cannot speak, the prompts still appear as text.
 
 For an unattended wall, check that Chrome’s **Site settings → Sound** is set to **Allow** for the site. That setting prevents muting but does not override autoplay restrictions. To guarantee playback without a click on the wall, launch the venue’s Chrome kiosk with `--autoplay-policy=no-user-gesture-required`.
 

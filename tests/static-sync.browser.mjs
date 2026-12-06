@@ -74,7 +74,7 @@ async function previewNarration() {
     Object.defineProperty(window, 'speechSynthesis', { value: {
       getVoices: () => [{ name: 'Samantha', lang: 'en-US' }],
       speak(utterance) {
-        const line = { text: utterance.text, active: navigator.userActivation.hasBeenActive };
+        const line = { text: utterance.text, active: navigator.userActivation.hasBeenActive, voice: utterance.voice?.name, rate: utterance.rate };
         auraCitySpeech.push(line);
         setTimeout(() => {
           if (line.canceled) return;
@@ -109,10 +109,50 @@ async function previewNarration() {
   await preview.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   await preview.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await eventually(() => preview.evalJS(`staticEcho.some(s => s.auraQ?.options?.some(o => o.id === 'paris'))
-    && ${panel}?.auraCitySpeech?.some(line => line.text === 'Where shall I take you?' && line.active && line.ended)
+    && ${panel}?.auraCitySpeech?.some(line => line.text === 'Where shall I take you?' && line.active && line.ended
+      && line.voice === 'Samantha' && line.rate === .95)
     && !!${panel}.document.querySelector('.tz-answers [data-id=paris]')`),
     'static preview canceled the city prompt instead of keeping the journey active');
   console.log('Static venue preview: Begin kept the city question and its system-voice narration active');
+
+  const answers = id => `.tz-answers [data-id="${id}"]`;
+  const select = async id => {
+    const selector = JSON.stringify(answers(id));
+    await eventually(() => preview.evalJS(`!!${panel}.document.querySelector(${selector})`), `missing ${id} choice`);
+    await preview.evalJS(`${panel}.document.querySelector(${selector}).click()`);
+  };
+  const skipButton = `${panel}.document.querySelector('.tz-skip')`;
+  assert.equal(await preview.evalJS(`${skipButton}.hidden`), true, 'city must be selected');
+  await select('paris');
+  await eventually(() => preview.evalJS(`!!${panel}.document.querySelector(${JSON.stringify(answers('lights'))})`), 'lights question not shown');
+  assert.equal(await preview.evalJS(`${skipButton}.hidden`), true, 'lights must be turned on');
+  await select('lights');
+  const skip = async id => {
+    const selector = JSON.stringify(answers(id));
+    const point = await eventually(() => preview.evalJS(`(() => {
+      const frame = document.querySelector('.preview-panel');
+      const doc = frame.contentDocument;
+      const button = doc.querySelector('.tz-skip');
+      if (!doc.querySelector(${selector}) || !button.checkVisibility()) return;
+      button.scrollIntoView({ block: 'nearest' });
+      const b = button.getBoundingClientRect(), f = frame.getBoundingClientRect();
+      const x = b.x + b.width / 2, y = b.y + b.height / 2;
+      if (b.height < 44 || doc.elementFromPoint(x, y) !== button) return;
+      return { x: x + f.x, y: y + f.y };
+    })()`), `Skip is not visible and touchable for ${id}`);
+    await preview.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await preview.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await skip('mark-rothko');
+  await skip('clair-de-lune');
+  await select('star');
+  await select('movie');
+  await skip('am-lie');
+  await select('yes');
+  await skip('the-little-prince');
+  await eventually(() => preview.evalJS(`staticEcho.some(s => s.story?.ending && !Object.keys(s.tastes || {}).length)`),
+    'skipping the optional choices did not reach the ending without saving them');
+  console.log('Static venue preview: city and lights were required; touching Skip advanced past canvas, song, movie and book');
 }
 
 async function standaloneSync() {

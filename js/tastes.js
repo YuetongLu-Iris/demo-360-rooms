@@ -842,6 +842,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
 .tz-answers.picked button { opacity: .35; pointer-events: none; }
 .tz-answers.picked button.chosen { opacity: 1; background: #262b27; color: #fff5e3; border-color: #262b27; transform: scale(1.04); }
 .tz-answers .tz-begin { grid-column: 1 / -1; justify-self: center; min-width: 12em; min-height: 13vh; font-size: 2em; background: #262b27; color: #fff5e3; border-color: #262b27; }
+.tz-area .tz-skip { min-height: 44px; min-width: 8em; padding: .5em 1.4em; border: 1px solid #262b27; border-radius: 99em; background: #262b27; color: #fff5e3; font: inherit; font-weight: 700; cursor: pointer; }
 .tz-listen { display: flex; justify-content: center; align-items: center; gap: .6em; min-height: 1.6em; color: var(--ink, #292923); }
 .tz-listen .dot { width: .7em; height: .7em; border-radius: 50%; background: #d6cbbb; flex: none; }
 .tz-listen.on .dot { background: #e0483a; box-shadow: 0 0 0 .35em rgba(224,72,58,.18); animation: tzBreathe 1.2s ease-in-out infinite; }
@@ -869,10 +870,10 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const links = el('div', 'tz-links');
   const typeLink = button('', 'Type instead'), skipLink = button('tz-skip', 'Skip');
   const songToggle = button('tz-song-toggle', '');
-  links.append(typeLink, skipLink, songToggle); typeLink.hidden = true; songToggle.hidden = true;
+  links.append(typeLink, songToggle); typeLink.hidden = true; songToggle.hidden = true; skipLink.hidden = true;
   const fallback = el('form', 'tz-row'), input = el('input'), enter = el('button', '', 'Enter');
   input.autocomplete = 'off'; input.maxLength = 80; fallback.append(input, enter); fallback.hidden = true;
-  area.append(capLine, answers, listenRow, status, fallback, links);
+  area.append(capLine, answers, skipLink, listenRow, status, fallback, links);
   document.querySelector('.panel-content')?.prepend(area);
   // "Talk to Aura": in the header, next to Reset / Attract (never over the Look pad)
   const talk = button('quiet tz-talk', '● Record');
@@ -905,7 +906,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   };
 
   /* ----- speech out ----- */
-  const narration = createAuraNarrator(window.speechSynthesis, window.SpeechSynthesisUtterance, new Audio());
+  const narration = createAuraNarrator(window.speechSynthesis, window.SpeechSynthesisUtterance);
   const cancelSpeech = () => { narration.cancel(); orb.classList.remove('speaking'); };
   let session = 0;
   const speak = (text, then) => {

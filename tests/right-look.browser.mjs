@@ -109,7 +109,7 @@ async function exercise(mode) {
       await apply({ type: 'fixed-angle' }, 'lookTestState.fixedAngle');
       await apply({ type: 'turn', yaw: -1 }, 'lookTestState.yaw < -.9');
       await settled();
-      await apply({ type: 'taste', kind: 'song', value: { title: 'Test record', preview: '/assets/narration/city.mp3' } }, "lookTestState.tastes?.song?.title === 'Test record'");
+      await apply({ type: 'taste', kind: 'song', value: { title: 'Test record', preview: 'data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA==' } }, "lookTestState.tastes?.song?.title === 'Test record'");
       await eventually(async () => {
         const { yaw, target } = await wall.evalJS(sample, wallFrame);
         return { ok: Math.abs(yaw - target) > .2, yaw, target };
