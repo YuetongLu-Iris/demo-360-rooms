@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { assetURL, manifest } from './assets.js';
+import { CylindricalProjection, useCylindrical } from './cylindrical.js';
 import { interpretCustomPreferences, samePreferences, suiteLabel } from './custom.js';
 import { houses, roomBounds, rooms } from './prompts.js';
 import { customFeatures, generatedPlan, layout, petPositions, roomCenter } from './layout.js';
@@ -24,6 +25,10 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#e3edeb');
 const camera = new THREE.PerspectiveCamera(49, 1, .08, 180);
 camera.rotation.order = 'YXZ';
+const projectionMode = new URLSearchParams(location.search).get('projection');
+const drawingBuffer = new THREE.Vector2();
+let cylinder;
+let cylindrical;
 function resize() {
   const { innerWidth: w, innerHeight: h } = window;
   const aspect = w / Math.max(h, 1);
@@ -33,6 +38,12 @@ function resize() {
   const cap = w > 3000 ? 1.5 : 2;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap, renderer.capabilities.maxTextureSize / Math.max(w, h)));
   renderer.setSize(w, h, false);
+  cylindrical = useCylindrical(renderer, projectionMode, aspect);
+  if (cylindrical) {
+    cylinder ??= new CylindricalProjection(renderer);
+    renderer.getDrawingBufferSize(drawingBuffer);
+    cylinder.resize(drawingBuffer.x, drawingBuffer.y, aspect);
+  } else cylinder?.releaseTargets();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -326,7 +337,7 @@ function makeHome(id, { house, spec }) {
   return g;
 }
 
-const horizon = new THREE.Mesh(new THREE.SphereGeometry(110, 32, 20), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, toneMapped: false }));
+const horizon = new THREE.Mesh(new THREE.SphereGeometry(110, 32, 20), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false }));
 horizon.scale.x = -1;
 scene.add(horizon);
 
@@ -585,7 +596,8 @@ function draw(time) {
   camera.rotation.x += (current.pitch - .045 - camera.rotation.x) * speed;
   for (const animate of animations) animate(time);
   window.dream3d?.tick?.(time, dt);
-  renderer.render(scene, camera);
+  if (cylindrical) cylinder.render(scene, camera);
+  else renderer.render(scene, camera);
   if (!current.position && time - lastPublish > 115) {
     lastPublish = time;
     publishCamera({ house: shownHouse, room: current.room, x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, preview: window.parent !== window });

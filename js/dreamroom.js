@@ -5,6 +5,7 @@
 // the painting on the canvas, the film poster, the record and its sleeve on the turntable, the book on the shelf.
 // window.dreamRoom: show(city), hide(). Test page: room3d.html?city=paris
 import * as THREE from '../vendor/three.module.js';
+import { CylindricalProjection, useCylindrical } from './cylindrical.js';
 import { subscribe, sessionNow } from './sync.js';
 import { cameraYaw } from './state.js';
 document.fonts?.load('400 40px "Instrument Serif"'); document.fonts?.load('400 20px Outfit'); // warm the two typefaces before any canvas text is drawn
@@ -26,6 +27,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#d9dde3');
 const camera = new THREE.PerspectiveCamera(38, 4, .08, 3200); camera.rotation.order = 'YXZ';
+const projectionMode = new URLSearchParams(location.search).get('projection');
+const drawingBuffer = new THREE.Vector2();
+let cylinder;
+let cylindrical;
 const hemi = new THREE.HemisphereLight('#fff6e8', '#9c8670', 1.4);
 const sun = new THREE.DirectionalLight('#ffe2b8', 3.2); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 8, bottom: -8, near: 1, far: 40 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03;
@@ -666,9 +671,25 @@ function frame(t) {
   for (const f of flames) f.visible = candlesOn, f.scale.set(1, .85 + .25 * Math.sin(t / 90 + f.position.x * 40) * Math.sin(t / 47), 1);
   if (proj) { proj.on += (proj.want - proj.on) * Math.min(1, dt * 2.2); proj.beamMat.uniforms.on.value = proj.on * (1 + nightK * .6); proj.beamMat.uniforms.time.value = t / 1000; proj.glow.intensity = proj.on * 6; }
   renderer.toneMappingExposure = baseExposure * .62 * (1 - (proj?.on ?? 0) * .14); // the room dims a little for movie night
-  renderer.render(scene, camera);
+  if (cylindrical) cylinder.render(scene, camera);
+  else renderer.render(scene, camera);
 }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = camera.aspect > 2.6 ? 35 : 58; camera.updateProjectionMatrix(); if (fairyMat) fairyMat.uniforms.scale.value = pxScale(); }
+function resize() {
+  const { innerWidth: w, innerHeight: h } = window;
+  const aspect = w / Math.max(h, 1);
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1, renderer.capabilities.maxTextureSize / Math.max(w, h)));
+  renderer.setSize(w, h, false);
+  camera.aspect = aspect;
+  camera.fov = aspect > 2.6 ? 35 : 58;
+  camera.updateProjectionMatrix();
+  cylindrical = useCylindrical(renderer, projectionMode, aspect);
+  if (cylindrical && shown) {
+    cylinder ??= new CylindricalProjection(renderer);
+    renderer.getDrawingBufferSize(drawingBuffer);
+    cylinder.resize(drawingBuffer.x, drawingBuffer.y, aspect);
+  } else cylinder?.releaseTargets();
+  if (fairyMat) fairyMat.uniforms.scale.value = pxScale();
+}
 addEventListener('resize', resize); resize();
 requestAnimationFrame(frame);
 
@@ -697,7 +718,8 @@ subscribe(s => {
 function show(city) {
   if (!THEMES[city]) { hide(); return false; }
   if (cityNow !== city) { build(city); for (const k in shownTaste) delete shownTaste[k]; if (!manual) for (const k of ['art', 'film', 'song', 'book']) placeTaste(k, tastesNow[k]); }
-  shown = true; canvas.classList.add('on'); return true;
+  if (!shown) { shown = true; resize(); }
+  canvas.classList.add('on'); return true;
 }
-function hide() { shown = false; canvas.classList.remove('on'); }
+function hide() { shown = false; cylinder?.releaseTargets(); canvas.classList.remove('on'); }
 window.dreamRoom = { show, hide, has: c => Boolean(THEMES[c]), manual: on => { manual = on; }, setTime: applyTime, placeTaste, THREE, scene, camera, renderer, want };

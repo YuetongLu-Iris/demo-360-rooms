@@ -14,6 +14,8 @@ Run `python3 server.py` in this directory and open [the venue preview](http://lo
 | `pool-left.html` | 1600 × 1600, square taste board |
 | `pool-right.html` | 1600 × 1600, square floor plan |
 
+The wall fills the browser viewport; it does not make a laptop window 4:1. Use the Venue Preview to see a 4:1 frame on a laptop, or open the wall fullscreen on a projector output configured for 4:1. The wall automatically uses cylindrical projection at viewport ratios of 2.2:1 and wider (on supported WebGL 2 hardware). Compare the two modes with `wall.html?projection=perspective` and `wall.html?projection=cylindrical`.
+
 ## Run on multiple computers
 
 Start `python3 server.py` on one computer only. Connect all computers to the same trusted LAN and open the printed LAN URL for each display. If clients cannot connect, allow TCP port 8000 in the server computer's firewall and check that the network permits connections between devices. The pages can be opened at different times: the server holds the current session in memory until it exits. Add the same `?room=demo` query to the preview or display URLs to use a separate session.
