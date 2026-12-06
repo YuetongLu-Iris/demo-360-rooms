@@ -6,8 +6,8 @@
       const params = new URLSearchParams(location.search);
       const surfaces = new Map([
         ['projector-wall', './wall.html'],
-        ['table-1', './pool-left.html'],
-        ['table-2', './pool-right.html'],
+        ['table-1', './blank.html'],
+        ['table-2', './blank.html'],
         ['panel', './panel.html'],
         ['control', './panel.html'],
       ]);
@@ -29,17 +29,11 @@
     <nav aria-label="Open standalone displays">
       <a href="./wall.html" data-surface="./wall.html" target="_blank" rel="noopener">Wall ↗</a>
       <a href="./panel.html" data-surface="./panel.html" target="_blank" rel="noopener">Control Panel ↗</a>
-      <a href="./pool-left.html" data-surface="./pool-left.html" target="_blank" rel="noopener">Taste Board ↗</a>
-      <a href="./pool-right.html" data-surface="./pool-right.html" target="_blank" rel="noopener">Floor Plan ↗</a>
     </nav>
   </header>
   <main class="venue">
     <iframe class="preview-wall" title="Projector wall preview" data-surface="./wall.html"></iframe>
-    <div class="preview-tables">
-      <iframe title="Taste board preview" data-surface="./pool-left.html"></iframe>
-      <iframe class="preview-panel" title="Touch control preview" data-surface="./panel.html" allow="microphone"></iframe>
-      <iframe title="Floor plan preview" data-surface="./pool-right.html"></iframe>
-    </div>
+    <iframe class="preview-panel" title="Touch control preview" data-surface="./panel.html" allow="microphone"></iframe>
   </main>
   <script type="module" src="./js/preview.js"></script>
 </body>
