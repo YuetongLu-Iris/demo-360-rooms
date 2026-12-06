@@ -775,7 +775,7 @@ if (page === 'wall') {
     voidEl.classList.toggle('gone', !inVoid); presence.classList.toggle('corner', !inVoid);
     { // drive the 3D void frame
       const auraLine = typeof s.aura === 'string' ? s.aura : '';
-      const line = auraLine || (s.phase === 'attract' ? 'Create a home of your taste!' : '');
+      const line = auraLine || (s.phase === 'attract' ? 'Enjoy Christmas in your dream city.' : '');
       const ans = JSON.stringify([s.selections ?? null, s.custom ?? null, s.tastes ?? null]);
       document.body.classList.toggle('tz-in-void', inVoid);
       if (frameOn) {
@@ -788,7 +788,7 @@ if (page === 'wall') {
       frameSent.ans = ans;
     }
     const aura = typeof s.aura === 'string' ? s.aura : '';
-    let text = aura || (s.phase === 'attract' ? 'Create a home of your taste!' : '');
+    let text = aura || (s.phase === 'attract' ? 'Enjoy Christmas in your dream city.' : '');
     if (bigText && text === bigText) text = '';
     if (aura !== spokenAura) { spokenAura = aura; if (aura) speakUntil = performance.now() + aura.length * 65; }
     if (text === shownText && inVoid === shownInk) return;
@@ -811,7 +811,7 @@ if (page === 'panel') {
     { kind: 'reveal' },
     // time of day removed: the home is always at night
     { kind: 'film', ask: 'A film you love?', options: opts(['Amélie', 'Lost in Translation', 'Before Sunrise', 'La La Land']) },
-    { kind: 'song', ask: 'A song for tonight?', options: opts(['Clair de Lune', 'Fly Me to the Moon', 'Plastic Love', 'La Vie en Rose']) },
+    { kind: 'song', ask: 'A song for tonight?', options: opts(['All I Want for Christmas Is You', 'Last Christmas', 'White Christmas', 'The Christmas Song']) },
     { kind: 'book', ask: 'A book you keep close?', options: opts(['The Little Prince', 'Norwegian Wood', 'Demian', 'The Great Gatsby']) },
     { kind: 'art', ask: 'An artist or artwork you love?', options: opts(['Mark Rothko', 'Claude Monet', 'Hokusai', "Georgia O'Keeffe"]) },
     { kind: 'word', ask: 'One word for this life?', options: opts(['Calm', 'Free', 'Radiant', 'Home']) },
@@ -909,7 +909,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const speak = (text, then) => {
     const id = session; let finished = false;
     const done = () => { if (finished) return; finished = true; orb.classList.remove('speaking'); if (id === session) then?.(); };
-    if (!text || !synth || typeof SpeechSynthesisUtterance !== 'function') { done(); return; }
+    setTimeout(done, Math.min(2600, 700 + (text || '').length * 45)); return; // Aura's spoken voice is off: text only
     synth.cancel();
     const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = .95; if (voice) u.voice = voice;
     u.onend = done; u.onerror = done;
@@ -1045,7 +1045,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const yes = r => r.opt ? r.opt.id === 'yes' : YES.test(r.value) && !NO.test(r.value);
   const CITY_NAME = { paris: 'Paris', ny: 'New York', tokyo: 'Tokyo', amalfi: 'Amalfi' };
   const journey = async () => {
-    const my = ++jid, alive = () => my === jid;
+    const my = ++jid, alive = () => my === jid; let songPicked = false;
     // 0. the city
     let r = await ask(STEPS[0]); if (!alive()) return;
     applyCity(r.value, r.opt); dispatch({ type: 'select', selections: { house: 'condo', tone: 'warm_oak' } });
@@ -1055,6 +1055,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     // 2. the light switch
     r = await ask(one('lights', 'Shall we turn on the lights?', 'Turn on the lights')); if (!alive()) return;
     story({ lights: true });
+    getTaste('song', 'christmas lofi jazz').then(v => { if (alive() && !songPicked) { dispatch({ type: 'taste', kind: 'song', value: v }); story({ playing: true }); } });
     if (!await beat('Your room is ready.', 2600) || !alive()) return;
     // 3. art
     r = await ask(ARTQ); if (!alive()) return;
@@ -1062,8 +1063,9 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     if (!await beat('On your canvas.', 2200) || !alive()) return;
     // 4. song: the sleeve goes on the record shelf, then the visitor puts it on the turntable
     r = await ask(SONGQ); if (!alive()) return;
+    songPicked = true;
     dispatch({ type: 'taste', kind: 'song', value: await getTaste('song', r.value) }); if (!alive()) return;
-    r = await ask(one('play', 'Put the record on the turntable?', 'Play it'), () => story({ playing: true })); if (!alive()) return;
+    story({ playing: true });
     if (!await beat('Now playing.', 2200) || !alive()) return;
     // 5. the star on the tree
     r = await ask(one('star', 'One last touch for the tree.', 'Place the star')); if (!alive()) return;
@@ -1118,7 +1120,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const finale = () => ending(jid);
   const attract = () => {
     jid += 1; endTurn(); session += 1; synth?.cancel(); stop();
-    capLine.textContent = 'Create a home of your taste!'; heard.textContent = ''; status.textContent = ''; skipLink.hidden = true;
+    capLine.textContent = 'Enjoy Christmas in your dream city.'; heard.textContent = ''; status.textContent = ''; skipLink.hidden = true;
     renderAnswers([]); const b = button('tz-begin', 'Begin'); b.onclick = startJourney; answers.append(b);
   };
   let starting = false;
