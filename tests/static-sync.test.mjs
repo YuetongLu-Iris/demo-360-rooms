@@ -18,11 +18,12 @@ test('static room topics isolate different deployments and room IDs', () => {
   assert.ok(!Object.values(normal).some(topic => /[#+]/.test(topic)));
 });
 
-test('static sync rejects corrupt or oversized snapshots and accepts the app state including music', () => {
-  const music = reduce(initialState(), { type: 'music-play', seed: 42 });
-  assert.deepEqual(readStaticMessage('state', wire(snapshot(3, music))), snapshot(3, music));
-  assert.equal(readStaticMessage('walk', wire(snapshot(2, { ...music, position: { x: '1', z: 2 } }))), null);
-  assert.equal(readStaticMessage('state', wire(snapshot(1, { ...music, step: 99 }))), null);
+test('static sync rejects corrupt or oversized snapshots and accepts the turntable song and story state', () => {
+  const song = reduce(initialState(), { type: 'taste', kind: 'song', value: { title: 'Song', preview: 'https://example.test/preview.mp3' } });
+  const playing = reduce(song, { type: 'story', patch: { playing: true } });
+  assert.deepEqual(readStaticMessage('state', wire(snapshot(3, playing))), snapshot(3, playing));
+  assert.equal(readStaticMessage('walk', wire(snapshot(2, { ...playing, position: { x: '1', z: 2 } }))), null);
+  assert.equal(readStaticMessage('state', wire(snapshot(1, { ...playing, step: 99 }))), null);
   assert.equal(readStaticMessage('state', wire(snapshot(Number.MAX_SAFE_INTEGER))), null);
   assert.equal(readStaticMessage('pose', wire({ origin, revision: 1, room: 'constructor' })), null);
   assert.equal(readStaticMessage('state', Buffer.from('{')), null);

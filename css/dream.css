@@ -46,7 +46,6 @@ html .plan-label { font-size: .62em; }
 html .tz-area .tz-heard, html .intro { font-family: var(--serif); font-style: italic; font-weight: 400; color: var(--lg-quiet); }
 /* the question itself: upright Instrument Serif, like Aura's capsule on the wall */
 html .tz-cap { font: 400 1.9em/1.1 var(--serif); letter-spacing: -.01em; color: var(--lg-ink); }
-html #music-status { font-family: var(--sans); font-weight: 300; color: var(--lg-quiet); }
 
 /* ---------- Liquid Glass: one recipe for every capsule and card ---------- */
 html button.quiet, html button.secondary, html button.primary, html .tz-answers button, html .tz-pills button,

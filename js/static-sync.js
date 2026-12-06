@@ -12,20 +12,8 @@ const record = value => value !== null && typeof value === 'object' && !Array.is
 const finite = Number.isFinite;
 const revision = value => Number.isSafeInteger(value) && value >= 0;
 const clientID = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/i.test(value);
-const safeID = value => value == null || (typeof value === 'string' && !Object.hasOwn(Object.prototype, value));
 const selections = value => record(value)
   && preferenceKeys.every(key => typeof value[key] === 'string' && option(key, value[key]));
-
-function validMusic(music) {
-  if (!record(music) || typeof music.playing !== 'boolean') return false;
-  if (music.track === null) return !music.playing;
-  const { track } = music;
-  return record(track) && revision(track.seed) && selections(track.selections) && record(track.direction)
-    && ['id', 'blend', 'instrument', 'accent'].every(key => safeID(track.direction[key]))
-    && record(track.direction.mood)
-    && ['energy', 'valence', 'warmth', 'intimacy'].every(key => finite(track.direction.mood[key]) && Math.abs(track.direction.mood[key]) <= 8)
-    && (!music.playing || finite(music.startedAt));
-}
 
 export function readStaticMessage(kind, bytes) {
   if (bytes.length > maxMessageSize) return null;
@@ -51,11 +39,7 @@ export function readStaticMessage(kind, bytes) {
     || (state.position !== null && (!record(state.position) || !finite(state.position.x) || !finite(state.position.z)))
     || !record(state.custom) || !Object.keys(EMPTY_CUSTOM).every(key => state.custom[key] === sanitizePreference(state.custom[key]))
     || !Array.isArray(state.customNoteFields) || !state.customNoteFields.every(key => preferenceKeys.includes(key))
-    || (state.customNoteScope != null && !preferenceKeys.includes(state.customNoteScope))
-    || (state.musicPrompt != null && state.musicPrompt !== sanitizePreference(state.musicPrompt))
-    || (state.clearedMusicPrompts != null && (!Array.isArray(state.clearedMusicPrompts)
-      || !state.clearedMusicPrompts.every(text => text === sanitizePreference(text))))
-    || (state.music != null && !validMusic(state.music))) return null;
+    || (state.customNoteScope != null && !preferenceKeys.includes(state.customNoteScope))) return null;
   return { version: message.version, origin: message.origin, state };
 }
 
