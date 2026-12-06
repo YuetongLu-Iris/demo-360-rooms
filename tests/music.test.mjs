@@ -109,6 +109,48 @@ test('a sky blue prompt with a piano selects the coastal soundtrack', () => {
   assert.equal(updated.music.startedAt, 200);
 });
 
+test('broad free-form prompts change the arrangement and explain their cues', () => {
+  const { selections } = initialState();
+  const library = [
+    ['baroque chamber music', 'classical'], ['epic film score with cello', 'cinematic'],
+    ['ethereal ambiant', 'ambient'], ['deep house', 'house'], ['minimal techno', 'techno'],
+    ['indie rock with electric guitar', 'rock'], ['bluegrass with banjo', 'folk'], ['roots reggae', 'reggae'],
+    ['salsa from Havana', 'salsa'], ['boom bap hip-hop', 'hip_hop'], ['funky dance floor', 'funk'],
+    ['delta blues', 'blues'], ['retro game chiptune', 'chiptune'], ['gospel organ', 'gospel'], ['K-pop', 'kpop'],
+    ['flamenco guitar', 'flamenco'], ['Irish jig with tin whistle', 'celtic'], ['Cairo maqam', 'maqam'],
+    ['’80s neon lights with bells', 'synthwave'], ['rainy night in London', 'lofi'], ['beach party', 'bossa'],
+    ['reading by the fireplace', 'classical'], ['indie pop', 'pop'],
+  ];
+  const scores = new Set();
+  for (const [prompt, id] of library) {
+    const direction = recommendMusic({ ...selections, prompt });
+    assert.equal(direction.id, id, prompt);
+    const score = generateMusic({ seed: 6, selections, direction });
+    const groove = score.notes.filter(note => note.beat < score.meter && note.part !== 'melody');
+    scores.add(JSON.stringify([score.meter, score.secondsPerBeat, score.leadVoice, groove]));
+    assert.ok(score.notes.every(note => Number.isFinite(note.pitch) && (note.voice === 'brush' || patches[note.voice])));
+    if (id === 'celtic') assert.deepEqual([score.meter, score.noteUnit], [6, 8]);
+    if (id === 'house') assert.equal(groove.filter(note => note.voice === 'kick').length, 4);
+  }
+  assert.ok(scores.size >= 20);
+  assert.match(recommendMusic({ ...selections, prompt: 'music: vapor chamber at sunrise' }).reason, /Closest fit for “vapor chamber at sunrise”/);
+  const mixed = recommendMusic({ ...selections, prompt: 'jazzy lo-fi with electric piano and flute' });
+  assert.deepEqual([mixed.id, mixed.blend, mixed.instrument, mixed.accent], ['lofi', 'swing', 'rhodes', 'flute']);
+  assert.match(mixed.reason, /jazzy \+ lo-fi.*electric piano and flute/);
+  const score = generateMusic({ seed: 6, selections, direction: mixed });
+  assert.ok(score.notes.some(note => note.voice === 'flute' && note.part === 'accent'));
+  assert.notEqual(score.secondsPerBeat, generateMusic({ seed: 6, selections }).secondsPerBeat);
+});
+
+test('the director reads individual custom fields as well as the shared note', () => {
+  let state = reduce(initialState(), { type: 'custom', key: 'house', text: 'a loft for reading' });
+  state = reduce(state, { type: 'custom', key: 'city', text: 'rainy night in London' });
+  state = reduce(state, { type: 'custom', key: 'tone', text: 'cool, ethereal and mysterious' });
+  state = reduce(state, { type: 'music-play', seed: 4 });
+  assert.match(state.music.track.direction.reason, /rainy atmosphere.*after dark.*eerie/);
+  assert.ok(state.music.track.direction.mood.energy < 0);
+});
+
 test('regenerates a different melody, sharing a deterministic track across displays', () => {
   const state = initialState();
   const first = reduce(state, { type: 'music-regenerate', seed: 17 });

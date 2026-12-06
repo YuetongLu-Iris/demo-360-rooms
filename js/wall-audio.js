@@ -46,7 +46,7 @@ function renderTrack(track) {
       const envelope = offline.createGain();
       envelope.gain.setValueAtTime(0, start);
       envelope.gain.linearRampToValueAtTime(level, peak);
-      if (voice === 'strings' || voice === 'reed') {
+      if (patch?.sustain || voice === 'strings' || voice === 'reed') {
         envelope.gain.setValueAtTime(level, end - Math.min(.1, (end - peak) * .5));
       } else {
         envelope.gain.exponentialRampToValueAtTime(level * .32, peak + (end - peak) * .44);

@@ -1,5 +1,6 @@
 import { hidden, output } from './music-model.js';
 import { recommendMusic } from './music-director.js';
+import { moreStyles } from './music-styles.js';
 
 const maj9 = [0, 4, 7, 11, 14];
 const min7 = [0, 3, 7, 10];
@@ -9,6 +10,7 @@ const major = [0, 4, 7];
 const turnaround = [[2, min7], [7, dom7], [0, maj9], [9, dom7], [2, min7], [7, dom7], [0, maj9], [0, maj9]];
 const sunset = [[0, maj9], [9, min7], [2, min7], [7, dom7]];
 const styles = {
+  ...moreStyles,
   swing: { bpm: 112, tonic: 58, meter: 4, lead: 'piano', comp: 'piano', progression: turnaround,
     hits: [0, 1.67, 2.67], bass: [0, 1, 2, 3], melody: [0, .67, 1.67, 2, 3.67], drums: [1, 2.67, 3] },
   musette: { bpm: 115, tonic: 60, meter: 3, lead: 'reed', comp: 'reed',
@@ -36,6 +38,15 @@ export const patches = {
   nylon: { attack: .007, partials: [[1, .48], [2, .29], [3, .15], [4, .08]] },
   strings: { attack: .16, partials: [[1, .41], [.996, .21], [2, .2], [3, .11], [4, .07]] },
   bass: { attack: .016, partials: [[1, .8], [2, .17], [3, .03]] },
+  electric: { attack: .008, partials: [[1, .5], [2, .12], [3, .24], [5, .1], [7, .04]] },
+  flute: { attack: .074, sustain: true, partials: [[1, .88], [2, .08], [3, .03], [4, .01]] },
+  brass: { attack: .033, sustain: true, partials: [[1, .49], [2, .25], [3, .16], [4, .075], [6, .025]] },
+  organ: { attack: .023, sustain: true, partials: [[1, .54], [2, .26], [3, .12], [4, .08]] },
+  pluck: { attack: .006, partials: [[1, .55], [2, .18], [3, .12], [4, .1], [5, .05]] },
+  synth: { attack: .027, partials: [[1, .45], [1.005, .24], [2, .18], [3, .09], [4, .04]] },
+  pulse: { attack: .007, sustain: true, partials: [[1, .64], [3, .2], [5, .105], [7, .055]] },
+  mallet: { attack: .007, partials: [[1, .82], [2.76, .12], [4, .045], [5.4, .015]] },
+  kick: { attack: .006, partials: [[1, .91], [2.15, .07], [3.7, .02]] },
 };
 
 function randomSource(seed) {
@@ -55,15 +66,19 @@ function predict(previous, beat, chord, random) {
 }
 
 export function generateMusic({ seed, selections, direction = recommendMusic(selections) }) {
-  const { id, mood, instrument } = direction;
-  const { bpm, meter, tonic, lead, comp, progression, hits, bass, melody, drums } = styles[id] ?? styles.lofi;
+  const { id, mood, instrument, blend, accent } = direction;
+  const style = styles[id] ?? styles.lofi;
+  const { bpm, meter, noteUnit = 4, tonic, lead, comp, progression, hits, bass, melody, drums } = style;
+  const influence = styles[blend];
   const { house } = selections;
   const random = randomSource(seed);
-  const secondsPerBeat = 60 / (bpm + 4 * mood.energy);
+  const pulse = influence ? bpm * .78 + influence.bpm * noteUnit / (influence.noteUnit ?? 4) * .22 : bpm;
+  const secondsPerBeat = 60 / Math.max(48, pulse + 4 * mood.energy);
   const register = house === 'condo' ? -12 : house === 'mansion' ? 12 : 0;
   const brightness = Math.max(.5, Math.min(1.2, 1 - mood.warmth * .08 + mood.valence * .03));
   const room = Math.max(.025, .085 - mood.intimacy * .012);
   const leadVoice = instrument ?? lead;
+  const accentVoice = accent ?? influence?.lead;
   const beats = 8 * meter;
   const notes = [];
   const add = (beat, pitch, length, level, voice, part) => notes.push({ beat, pitch, length, level, voice, part });
@@ -78,11 +93,13 @@ export function generateMusic({ seed, selections, direction = recommendMusic(sel
     for (const [i, offset] of bass.entries()) {
       const approach = tonic - 24 + nextRoot - 1;
       const pitch = id === 'swing' && i === 3 ? approach : low + (i % 2 ? chord[2] : i ? chord[1] : 0);
-      add(start + offset, pitch, id === 'swing' ? .78 : 1.25, .13, 'bass', 'bass');
+      add(start + offset, pitch, style.staccato ? .45 : id === 'swing' ? .78 : 1.25, .13, 'bass', 'bass');
     }
-    for (const offset of hits) {
-      for (const interval of chord.slice(1)) {
-        add(start + offset, tonic + root + interval - 12, id === 'musette' ? .68 : .56, .055, comp, 'harmony');
+    for (const [index, offset] of hits.entries()) {
+      const voicing = style.arpeggio ? [chord[(index + bar) % chord.length]] : chord.slice(1);
+      for (const interval of voicing) {
+        add(start + offset, tonic + root + interval - 12, style.staccato ? .24 : style.sustain ?? (id === 'musette' ? .68 : .56),
+          style.arpeggio ? .079 : .055, comp, 'harmony');
       }
     }
     if (house === 'mansion') {
@@ -92,15 +109,25 @@ export function generateMusic({ seed, selections, direction = recommendMusic(sel
       const degree = neural ? predict(previous, Math.floor(offset), bar % 4, random) : motif[i] + (bar % 4 === 3 ? 1 : 0);
       previous = Math.max(0, degree);
       if ((degree === 7 || (mood.energy < 0 && i % 2 === 1)) && i > 0) continue;
-      const interval = chord[Math.max(0, degree) % chord.length];
+      const intervals = style.scale && i % 2 ? style.scale : chord;
+      const interval = intervals[Math.max(0, degree) % intervals.length];
       const pitch = tonic + (root + interval) % 12 + register;
-      add(start + offset, pitch, leadVoice === 'strings' ? 1.2 : id === 'musette' ? .86 : .67,
+      add(start + offset, pitch, style.staccato ? .38 : style.sustain ?? (leadVoice === 'strings' ? 1.2 : id === 'musette' ? .86 : .67),
         .105 + random() * .032, leadVoice, 'melody');
     }
-    const percussion = id === 'bossa' && bar % 2 ? [1, 2] : drums;
+    if (accentVoice && bar % 2 === 1) {
+      const offset = influence ? influence.melody.at(-1) / influence.meter * meter : meter - .75;
+      const interval = influence?.progression[bar % influence.progression.length][1].find(note => note === chord[1] || note === 7) ?? chord[2];
+      add(start + offset, tonic + root + interval, .52, .067, accentVoice, 'accent');
+    }
+    const alternate = style.alternate ?? (id === 'bossa' ? [1, 2] : drums);
+    const percussion = bar % 2 ? alternate : drums;
     for (const [i, offset] of percussion.entries()) {
       add(start + offset, 0, .24, (i % 2 === 0 ? .033 : .022) * (mood.energy < 0 ? .65 : 1), 'brush', 'percussion');
     }
+    for (const offset of style.kicks ?? []) {
+      add(start + offset, 31, .36, mood.energy < 0 ? .072 : .105, 'kick', 'percussion');
+    }
   }
-  return { beats, meter, notes, secondsPerBeat, leadVoice, brightness, room };
+  return { beats, meter, noteUnit, notes, secondsPerBeat, leadVoice, brightness, room };
 }

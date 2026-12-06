@@ -20,8 +20,10 @@ function musicTrack(state, seed) {
     city: matchTranscript(custom.city).city ?? state.selections.city,
     tone: matchTranscript(custom.tone).tone ?? state.selections.tone,
   };
+  const prompt = state.musicPrompt ?? custom.note;
   return { seed, selections, direction: recommendMusic({
-    ...selections, cityText: custom.city, toneText: custom.tone, prompt: state.musicPrompt ?? custom.note,
+    ...selections, cityText: custom.city, toneText: custom.tone, houseText: custom.house, prompt,
+    allowPromptLocation: Boolean(custom.city || !parseDreamPrompt(prompt).city),
   }) };
 }
 function updateMusic(state, now) {
@@ -62,11 +64,12 @@ export function reduce(state, action, now = Date.now()) {
       } else if (action.type === 'custom' && action.key === 'note') {
         const spec = parseDreamPrompt(action.text);
         const cues = musicCues(spec.text);
-        const hasMusicCues = Boolean(cues.style || cues.instrument || cues.moods.length);
-        const directMusic = cues.style || cues.instrument || /\b(?:music|soundtrack|playlist)\b/i.test(spec.text)
+        const hasMusicCues = Boolean(cues.genres.length || cues.voices.length || cues.moods.length || cues.settings.length || cues.requested);
+        const directMusic = cues.genres.length || cues.voices.length || cues.requested || /\b(?:music|soundtrack|playlist)\b/i.test(spec.text)
           || cues.moods.some(([pattern]) => spec.text.toLowerCase().match(pattern)?.[0] === spec.text.toLowerCase());
         const musicOnly = hasMusicCues && directMusic && !spec.house && !spec.city && !spec.tone
-          && !hasCustomExtras({ ...spec, props: spec.props.filter(prop => prop.id !== 'piano' || cues.instrument !== 'piano') });
+          && !hasCustomExtras({ ...spec, props: spec.props.filter(prop => prop.id !== 'piano'
+            || !cues.voices.some(voice => voice.id === 'piano' || voice.id === 'rhodes')) });
         if (musicOnly) {
           musicPrompt = spec.text;
         } else {

@@ -28,6 +28,8 @@ Use **Start Music** on the panel at any stage. The panel names the style and exp
 
 The local music director pairs New York with Broadway swing jazz, Paris with musette waltz, Tokyo with city pop, Los Angeles with neo-soul, Miami and coastal settings with bossa nova, Lisbon with acoustic fado, and San Francisco with lo-fi. House type and palette shape the register, tempo, and warmth. Use the same prompt bar to guide the sound, for example **“a loft in New York with upbeat swing”** or **“a villa in Paris at golden hour with solo piano.”** Explicit genres override the location; moods and instruments adapt the arrangement.
 
+The director reads free-form house, location, and palette descriptions, not just the preset cards. Try **“jazzy lo-fi with electric piano,” “a rainy night in London,” “’80s synthwave with bells,”** or **“an epic cinematic score with strings and brass.”** The library includes classical, ambient, rock, folk, reggae, salsa, hip-hop, funk, blues, house, techno, chiptune, gospel, K-pop, flamenco, Celtic and Middle Eastern-inspired arrangements. The last named style sets the groove; another named style can contribute tempo and instrumental accents. If an explicitly requested style is unfamiliar, the director picks the closest arrangement it can make from the other cues and labels it as an approximation.
+
 The soundtrack is composed and synthesized locally with Web Audio. City pop and lo-fi use the bundled neural melody model trained on original melodies, constrained to the arrangement’s chords. No keys, downloads, or internet access are needed. Run `python3 train_music.py` only if you want to retrain the model.
 
 ## Artwork
