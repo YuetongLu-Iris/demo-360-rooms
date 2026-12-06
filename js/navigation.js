@@ -5,8 +5,11 @@ export const DOOR_HALF_WIDTH = 1.1;
 const CLEARANCE = .45;
 const DOOR_LIMIT = DOOR_HALF_WIDTH - .2;
 const MAX_TRAVEL_STEPS = 128;
+const FOLLOW_EPSILON = .012;
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
 const bound = (v, limit, fallback = 0) => typeof v === 'number' && !Number.isNaN(v) ? clamp(v, -limit, limit) : fallback;
+const withinPartition = (x, wall) => x > wall - CLEARANCE && x < wall + CLEARANCE;
+const ease = (delta, fraction) => fraction > 0 && Math.abs(delta) <= FOLLOW_EPSILON ? delta : delta * fraction;
 export const angleDelta = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 function boundedPosition(house, { x, z }, fallback) {
@@ -49,7 +52,7 @@ export function travel(house, from, dx, dz) {
         if (x <= wall - CLEARANCE) nextX = Math.min(nextX, wall - CLEARANCE);
         else if (x >= wall + CLEARANCE) nextX = Math.max(nextX, wall + CLEARANCE);
       }
-      if (Math.abs(nextX - wall) < CLEARANCE) nextZ = clamp(nextZ, -DOOR_LIMIT, DOOR_LIMIT);
+      if (withinPartition(nextX, wall)) nextZ = clamp(nextZ, -DOOR_LIMIT, DOOR_LIMIT);
     }
     freeX &&= nextX === desiredX;
     freeZ &&= nextZ === desiredZ;
@@ -78,14 +81,14 @@ export function followPosition(house, from, to, fraction) {
     for (const wall of partitions) {
       if (right ? from.x < wall && to.x >= wall : from.x > wall && to.x <= wall) {
         const z = from.z + (to.z - from.z) * (wall - from.x) / (to.x - from.x);
-        if (Math.abs(z) > DOOR_LIMIT || (Math.abs(from.x - wall) >= CLEARANCE && Math.abs(from.z) > DOOR_LIMIT)) {
+        if (Math.abs(z) > DOOR_LIMIT || (!withinPartition(from.x, wall) && Math.abs(from.z) > DOOR_LIMIT)) {
           to = { x: wall + (right ? 1 : -1) * CLEARANCE, z: clamp(z, -DOOR_LIMIT + .05, DOOR_LIMIT - .05) };
         }
         break;
       }
     }
   }
-  const dx = (to.x - from.x) * fraction;
-  const dz = (to.z - from.z) * fraction;
+  const dx = ease(to.x - from.x, fraction);
+  const dz = ease(to.z - from.z, fraction);
   return travel(house, from, dx, dz);
 }

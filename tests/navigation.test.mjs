@@ -50,6 +50,23 @@ test('extreme and nonfinite synced positions stay within bounds without extra co
   assert.deepEqual(cameraPosition({ selections: { house }, position: invalid }, 0), { x: 0, z: zLimit });
 });
 
+test('the camera clears both doorway edges and converges along the partition', () => {
+  for (const house of Object.keys(houses)) {
+    for (const wall of roomBounds(house, 'living')) {
+      for (const side of [-1, 1]) {
+        const target = { x: wall + side * .45, z: side * 2.5 };
+        let position = { x: wall + side * .41, z: side * .87 };
+        for (let i = 0; i < 120; i++) {
+          const next = followPosition(house, position, target, .15);
+          if (next.x > wall - .45 && next.x < wall + .45) assert.ok(Math.abs(next.z) <= .9 + 1e-9);
+          position = next;
+        }
+        assert.deepEqual(position, target, `${house}, partition ${wall}, side ${side}`);
+      }
+    }
+  }
+});
+
 test('navigation carries position and view, holds pan, and preserves fixed-angle turns and room jumps', () => {
   const start = initialState(1000);
   const initial = cameraPosition(start, 0);
