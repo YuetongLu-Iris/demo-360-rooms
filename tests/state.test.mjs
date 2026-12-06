@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSessionClock, serverClockOffset } from '../js/clock.js';
-import { cameraYaw, initialState, reduce } from '../js/state.js';
+import { cameraInputKey, cameraYaw, initialState, reduce } from '../js/state.js';
+import { turntablePreview } from '../js/turntable.js';
 
 test('restarting the story clears every previous choice and starts choosing in one update', () => {
   const active = [
@@ -22,6 +23,38 @@ test('restoring a question checkpoint preserves earlier choices and discards lat
   const lit = reduce(checkpoint, { type: 'story', patch: { lights: true } });
   const canvas = reduce(lit, { type: 'taste', kind: 'art', value: { title: 'Test canvas' } });
   assert.deepEqual(reduce(canvas, { type: 'restore-story', checkpoint }), { ...dark, aura: '', auraQ: null });
+});
+
+test('Back preserves live camera controls and playback until it removes the selected record', () => {
+  const home = { ...initialState(100), phase: 'reveal', dreamCity: 'tokyo', custom: { city: 'Tokyo' }, story: { lights: true } };
+  const preview = 'https://example.test/record.mp3';
+  const actions = [
+    { type: 'taste', kind: 'song', value: { title: 'Record', preview } },
+    { type: 'room', room: 'kitchen' },
+    { type: 'navigate', yaw: .7, pitch: -.25, strafe: 1, forward: 0, dt: .05 },
+    { type: 'pan' },
+    { type: 'fixed-angle' },
+    { type: 'time', value: 'day' },
+  ];
+  const selected = reduce(home, actions[0], 100);
+  const played = reduce(selected, { type: 'story', patch: { playing: true } }, 100);
+  const atStar = actions.slice(1).reduce((state, action) => reduce(state, action, 200), played);
+  const paused = reduce(atStar, { type: 'story', patch: { playing: false, star: true } }, 200);
+  const later = 5000;
+  const backWhilePaused = reduce(paused, { type: 'restore-story', checkpoint: structuredClone(played) }, later);
+  assert.equal(cameraInputKey(backWhilePaused), cameraInputKey(paused));
+  assert.equal(backWhilePaused.timeOfDay, 'day');
+  assert.deepEqual(backWhilePaused.story, { lights: true, playing: false });
+  assert.equal(turntablePreview(backWhilePaused), undefined);
+
+  const backWhilePlaying = reduce(atStar, { type: 'restore-story', checkpoint: selected }, later);
+  assert.equal(backWhilePlaying.story.playing, true);
+  assert.equal(turntablePreview(backWhilePlaying), preview);
+  const beforeSong = reduce(backWhilePlaying, { type: 'restore-story', checkpoint: home }, later);
+  assert.equal(cameraInputKey(beforeSong), cameraInputKey(atStar));
+  assert.equal(beforeSong.tastes?.song, undefined);
+  assert.equal(beforeSong.story.playing, undefined);
+  assert.equal(turntablePreview(beforeSong), undefined);
 });
 
 test('LAN clock keeps camera heading and the four-second nudge pause across ±60s skew', () => {

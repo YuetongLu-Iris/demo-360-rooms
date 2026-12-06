@@ -185,14 +185,22 @@ async function previewNarration() {
   await select('clair-de-lune');
   await touchButton(answers('play'), answers('play'), 'Play it was not touchable', 1);
   await eventually(() => preview.evalJS(`${panel}.tzAudio?.currentTime > 0 && !${panel}.tzAudio.paused`), 'Play it did not start the song fixture');
+  const currentLook = await preview.evalJS(`(async () => {
+    const { dispatch, subscribe } = await ${panel}.eval("import('./js/sync.js')");
+    dispatch({ type: 'turn', yaw: .66, pitch: -.27 });
+    let look;
+    subscribe(s => { look = { yaw: s.yaw, pitch: s.pitch, panStart: s.panStart }; })();
+    return look;
+  })()`);
   await goBack('star');
-  await eventually(() => preview.evalJS(`backWallState?.auraQ?.kind === 'play' && !backWallState.story?.playing
-    && backWallState.tastes?.song?.title === 'Test record' && ${panel}.tzAudio.paused`),
-    'Back did not stop playback and preserve the song selection on the Play it question');
+  await eventually(() => preview.evalJS(`backWallState?.auraQ?.kind === 'play' && backWallState.story?.playing
+    && backWallState.tastes?.song?.title === 'Test record' && !${panel}.tzAudio.paused
+    && Object.entries(${JSON.stringify(currentLook)}).every(([key, value]) => backWallState[key] === value)`),
+    'Back did not preserve playback and camera look on the Play it question');
   await goBack('play');
-  await eventually(() => preview.evalJS(`backWallState?.auraQ?.kind === 'song' && !backWallState.tastes?.song`),
-    'Back to the song question did not clear the old song choice');
-  console.log('Static venue preview: Play it started the song fixture; Back stopped playback and restored the previous questions');
+  await eventually(() => preview.evalJS(`backWallState?.auraQ?.kind === 'song' && !backWallState.tastes?.song && ${panel}.tzAudio.paused`),
+    'Back to the song question did not clear the old song choice and stop playback');
+  console.log('Static venue preview: Back kept the wall look and active playback, then stopped playback when it cleared the song');
   await skip('clair-de-lune');
   await select('star');
   await select('movie');

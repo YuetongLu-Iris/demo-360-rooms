@@ -16,7 +16,7 @@ export function cameraInputKey(state) {
 const boundPitch = value => Math.max(-.75, Math.min(.75, value));
 export function reduce(state, action, now = Date.now()) {
   const next = reduceAction(state, action, now);
-  if (cinematicYawMode(state) && !cinematicYawMode(next) && next.panStart < now) {
+  if (action.type !== 'restore-story' && cinematicYawMode(state) && !cinematicYawMode(next) && next.panStart < now) {
     return { ...next, panStart: now };
   }
   return next;
@@ -25,7 +25,23 @@ function reduceAction(state, action, now) {
   switch (action.type) {
     case 'start': return { ...state, phase: 'choose', step: 0 };
     case 'restart-story': return { ...initialState(now), phase: 'choose' };
-    case 'restore-story': return { ...action.checkpoint, aura: '', auraQ: null };
+    case 'restore-story': {
+      const { checkpoint } = action;
+      const next = { ...state, aura: '', auraQ: null };
+      for (const key of ['phase', 'step', 'dreamCity', 'selections', 'custom', 'customNoteFields', 'customNoteScope', 'tastes', 'story', 'routine']) {
+        if (Object.hasOwn(checkpoint, key)) next[key] = checkpoint[key];
+        else delete next[key];
+      }
+      if (next.story) {
+        const story = { ...next.story };
+        delete story.playing;
+        const song = next.tastes?.song, currentSong = state.tastes?.song;
+        if (song && currentSong && ['q', 'title', 'by', 'preview'].every(key => song[key] === currentSong[key])
+          && typeof state.story?.playing === 'boolean') story.playing = state.story.playing;
+        next.story = story;
+      }
+      return next;
+    }
     case 'select':
     case 'custom':
     case 'clear-custom': {
