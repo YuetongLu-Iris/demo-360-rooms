@@ -98,6 +98,19 @@ test('0004: an explicit townhouse takes priority and a work studio does not sele
   assert.equal(apartment.spec.rooms.some(r => r.id === 'studio'), false);
 });
 
+test('a residential description after "in a" is not interpreted as a city', () => {
+  for (const text of ['I want to live in a 3 bedroom condo', 'I want to live in a three-bedroom condo']) {
+    const { spec, house } = interpretCustomPreferences(apply(text));
+    assert.equal(spec.city, '');
+    assert.equal(spec.bedrooms, 3);
+    assert.equal(house.id, 'condo');
+  }
+  assert.equal(parseDreamPrompt('I want to live in a cozy mansion').city, '');
+  assert.equal(preferredHouse(apply('I want to live in a cozy mansion')), 'mansion');
+  assert.equal(parseDreamPrompt('I want to live in an apartment in Kyoto').city, 'Kyoto');
+  assert.equal(parseDreamPrompt('I want to live in a forest').city, 'a forest');
+});
+
 test('0005: city capture stops before room counts, colors, and features without commas', () => {
   const spec = parseDreamPrompt('condo in Kyoto five bedrooms lavender with a piano');
   assert.equal(spec.city, 'Kyoto');

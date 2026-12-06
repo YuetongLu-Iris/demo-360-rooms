@@ -101,17 +101,24 @@ function count(text, noun) {
 }
 const collect = (list, text) => list.filter(([, , pattern]) => pattern.test(text)).map(([id, label]) => ({ id, label }));
 const colorModifiers = /\b(?:warm|cool|pastel|linen|velvet)\b/gi;
+const suiteCount = roomCount(`${bedroomWords}|${bathroomWords}`);
 const locationStops = [
-  roomCount(`${bedroomWords}|${bathroomWords}`), colorModifiers,
+  suiteCount, colorModifiers,
   ...[...hues, ...finishes].map(([pattern]) => pattern),
   ...[...specialty, ...furniture, ...pets].map(([, , pattern]) => pattern),
 ];
 
 function promptLocation(text) {
-  const match = text.match(/\b(?:in|near|overlooking|view of)\s+([\p{L}][\p{L}\p{M}\d'’ .-]*?)(?=\s+(?:with|and|featuring|include|plus)\b|[,;.!?&]|$)/iu);
-  if (match) {
-    const candidate = match[1];
+  const locations = /\b(in|near|overlooking|view of)\s+([\p{L}][\p{L}\p{M}\d'’ .-]*?)(?=\s+(?:with|and|featuring|include|plus)\b|[,;.!?&]|$)/giu;
+  for (let match; (match = locations.exec(text));) {
+    const candidate = match[2];
     const start = match.index + match[0].length - candidate.length;
+    const residence = match[1].toLowerCase() === 'in'
+      && candidate.match(/^an?\s+(.+?)(?=\s+(?:in|near|overlooking|view of)\s|$)/i)?.[1];
+    if (residence && (residence.search(suiteCount) === 0 || explicitShells.some(([pattern]) => pattern.test(residence)))) {
+      locations.lastIndex = start;
+      continue;
+    }
     if (!/^(?:the\s+)?(?:house|room|home|kitchen|bedroom|living room)\b/i.test(candidate)
       && !/^(?:a\s+|the\s+)?forest[ -]+green\b/i.test(candidate)) {
       let end = candidate.length;
