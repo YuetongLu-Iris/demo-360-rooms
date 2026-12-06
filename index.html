@@ -1,6 +1,23 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script>
+    (() => {
+      const params = new URLSearchParams(location.search);
+      const surfaces = new Map([
+        ['projector-wall', './wall.html'],
+        ['table-1', './pool-left.html'],
+        ['table-2', './pool-right.html'],
+        ['panel', './panel.html'],
+        ['control', './panel.html'],
+      ]);
+      const target = surfaces.get(params.get('surface'));
+      if (!target) return;
+      params.delete('surface');
+      const forwardSearch = params.toString();
+      location.replace(target + (forwardSearch ? '?' + forwardSearch : ''));
+    })();
+  </script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Venue Preview · Dream Home</title>
