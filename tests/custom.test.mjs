@@ -83,6 +83,41 @@ test('0004: an explicit townhouse takes priority and a work studio does not sele
   assert.equal(apartment.spec.rooms.some(r => r.id === 'studio'), false);
 });
 
+test('0005: city capture stops before room counts, colors, and features without commas', () => {
+  const spec = parseDreamPrompt('condo in Kyoto five bedrooms lavender with a piano');
+  assert.equal(spec.city, 'Kyoto');
+  assert.equal(spec.bedrooms, 5);
+  assert.equal(spec.tone, 'lavender');
+  assert.deepEqual(spec.props.map(prop => prop.id), ['piano']);
+  assert.equal(parseDreamPrompt('loft in Kyoto 5 bedrooms').city, 'Kyoto');
+  assert.equal(parseDreamPrompt('loft in Kyoto 5 bedrooms').bedrooms, 5);
+  assert.equal(parseDreamPrompt('loft in Kyoto lavender').city, 'Kyoto');
+  assert.equal(parseDreamPrompt('loft in Kyoto piano').city, 'Kyoto');
+});
+
+test('0006: forest green sets a palette without replacing the city', () => {
+  const prior = apply('Kyoto', 'city');
+  const design = interpretCustomPreferences(apply('forest green', 'tone', prior));
+  assert.equal(design.city.label, 'Kyoto');
+  assert.equal(design.city.scene, 'temple');
+  assert.equal(design.tone.label, 'forest green');
+  assert.notDeepEqual(design.tone.colors, interpretCustomPreferences(prior).tone.colors);
+  assert.equal(parseDreamPrompt('a loft with forest green').city, '');
+  assert.equal(parseDreamPrompt('a loft in forest green').city, '');
+  assert.equal(parseDreamPrompt('loft in Kyoto forest green').city, 'Kyoto');
+  assert.equal(interpretCustomPreferences(apply('a loft overlooking a forest')).city.scene, 'forest');
+});
+
+test('0008: New York City and NYC use the built-in New York skyline', () => {
+  for (const location of ['New York City', 'NYC']) {
+    const city = interpretCustomPreferences(apply(`a condo in ${location}`)).city;
+    assert.equal(city.id, 'new_york');
+    assert.equal(city.label, location);
+    assert.equal(city.scene, undefined);
+    assert.equal(city.note, 'A Manhattan skyline above a green park.');
+  }
+});
+
 test('the floor plan lays out all requested bedrooms, bathrooms, and specialty rooms', () => {
   const spec = parseDreamPrompt('I want five bedrooms and five bathrooms in the house');
   assert.equal(spec.city, '');

@@ -9,7 +9,7 @@ export const prompts = [
     { id: 'san_francisco', label: 'San Francisco', mark: 'SF', note: 'Bay light, green hills, and the Golden Gate.', aliases: ['san francisco', 'san fran', 'bay area', 'golden gate', 'sf'], sky: ['#9acde4', '#f3dfb9'], ground: '#8caa8b', light: '#fff1d5' },
     { id: 'tokyo', label: 'Tokyo', mark: 'TYO', note: 'A pastel skyline under a clean morning sky.', aliases: ['tokyo', 'japan'], sky: ['#a4c5ed', '#f4d9de'], ground: '#abbcc0', light: '#fff1ed' },
     { id: 'lisbon', label: 'Lisbon', mark: 'LIS', note: 'Terracotta roofs and warm river light.', aliases: ['lisbon', 'lisboa', 'portugal'], sky: ['#9acfe7', '#ffddb0'], ground: '#d2a17f', light: '#ffe7bc' },
-    { id: 'new_york', label: 'New York', mark: 'NYC', note: 'A Manhattan skyline above a green park.', aliases: ['new york', 'nyc', 'manhattan'], sky: ['#a2ccec', '#e7ede6'], ground: '#98aa8a', light: '#f7f3e2' },
+    { id: 'new_york', label: 'New York', mark: 'NYC', note: 'A Manhattan skyline above a green park.', aliases: ['new york', 'new york city', 'nyc', 'manhattan'], sky: ['#a2ccec', '#e7ede6'], ground: '#98aa8a', light: '#f7f3e2' },
   ] },
   { key: 'tone', title: 'What color tone do you prefer?', intro: 'Set the mood with a palette of materials and textiles.', options: [
     { id: 'warm_oak', label: 'Warm Oak & Cream', note: 'Honeyed wood, oat textiles, and soft cream.', aliases: ['warm oak', 'oak', 'cream'], colors: ['#f8e8d1','#c99463','#e4b98b','#a96040','#fff0d5'] },
