@@ -175,6 +175,21 @@ test('the last mention of a repeated genre determines style priority', () => {
   assert.match(direction.reason, /^Requested: lo-fi \+ jazz/);
 });
 
+test('play house noun phrases are saved as designs without requesting Deep House', () => {
+  const playing = reduce(initialState(), { type: 'music-play', seed: 7 });
+  for (const text of ['a play house for my kids', 'a play house', 'the play house', 'play house for my kids']) {
+    const updated = reduce(playing, { type: 'custom', key: 'note', scope: 'house', text });
+    assert.equal(updated.custom.house, text);
+    assert.equal(updated.custom.note, text);
+    assert.equal(updated.musicPrompt, null);
+    assert.equal(updated.music.track.direction.id, 'lofi');
+    assert.doesNotMatch(updated.music.track.direction.reason, /Closest fit|Requested:/);
+  }
+  const explicit = reduce(playing, { type: 'custom', key: 'note', scope: 'house', text: 'play house' });
+  assert.equal(explicit.musicPrompt, 'play house');
+  assert.equal(explicit.music.track.direction.id, 'house');
+});
+
 test('a sunset cue in a standalone genre request leaves the saved home and extras intact', () => {
   const describe = (state, text) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text });
   const home = describe(initialState(), 'a villa in Paris with 4 bedrooms and a dog');
