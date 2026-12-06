@@ -161,6 +161,16 @@ test('a sunset cue in a standalone genre request leaves the saved home and extra
   assert.match(updated.music.track.direction.reason, /golden hour/);
 });
 
+test('applying a palette keeps a standalone genre while adapting the arrangement', () => {
+  const state = reduce(initialState(), { type: 'music-play', seed: 7 });
+  const bossa = reduce(state, { type: 'custom', key: 'note', scope: 'tone', text: 'bossa nova' });
+  const updated = reduce(bossa, { type: 'custom', key: 'note', scope: 'tone', text: 'sage birch' });
+  assert.equal(updated.musicPrompt, 'bossa nova');
+  assert.equal(updated.custom.tone, 'sage birch');
+  assert.equal(updated.music.track.direction.id, 'bossa');
+  assert.notEqual(updated.music.track.direction.mood.energy, bossa.music.track.direction.mood.energy);
+});
+
 test('regenerates a different melody, sharing a deterministic track across displays', () => {
   const state = initialState();
   const first = reduce(state, { type: 'music-regenerate', seed: 17 });

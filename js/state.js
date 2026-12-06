@@ -23,6 +23,7 @@ function musicTrack(state, seed) {
   const prompt = state.musicPrompt ?? custom.note;
   return { seed, selections, direction: recommendMusic({
     ...selections, cityText: custom.city, toneText: custom.tone, houseText: custom.house, prompt,
+    designPrompt: state.musicPrompt ? custom.note : '',
     allowPromptLocation: Boolean(custom.city || !parseDreamPrompt(prompt).city),
   }) };
 }
@@ -82,10 +83,10 @@ export function reduce(state, action, now = Date.now()) {
             custom.note = spec.text;
             customNoteFields = Object.keys(patch);
             customNoteScope = action.scope;
-            musicPrompt = null;
+            if (cues.genres.length || cues.voices.length || cues.requested) musicPrompt = null;
           } else {
             for (const key of Object.keys(patch)) separate(key);
-            if (hasMusicCues) musicPrompt = spec.text;
+            if (hasMusicCues && (!musicPrompt || cues.genres.length || cues.voices.length || cues.requested)) musicPrompt = spec.text;
           }
         }
       } else if (action.type !== 'select' && Object.hasOwn(EMPTY_CUSTOM, action.key)) {
