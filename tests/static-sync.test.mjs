@@ -22,6 +22,8 @@ test('static sync rejects corrupt or oversized snapshots and accepts the turntab
   const song = reduce(initialState(), { type: 'taste', kind: 'song', value: { title: 'Song', preview: 'https://example.test/preview.mp3' } });
   const playing = reduce(song, { type: 'story', patch: { playing: true } });
   assert.deepEqual(readStaticMessage('state', wire(snapshot(3, playing))), snapshot(3, playing));
+  const stopped = reduce(playing, { type: 'story', patch: { playing: false } });
+  assert.deepEqual(readStaticMessage('state', wire(snapshot(4, stopped))), snapshot(4, stopped));
   assert.equal(readStaticMessage('walk', wire(snapshot(2, { ...playing, position: { x: '1', z: 2 } }))), null);
   assert.equal(readStaticMessage('state', wire(snapshot(1, { ...playing, step: 99 }))), null);
   assert.equal(readStaticMessage('state', wire(snapshot(Number.MAX_SAFE_INTEGER))), null);

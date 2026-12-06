@@ -7,7 +7,9 @@ import { interpretTranscript } from './voice.js';
 import { sanitizePreference } from './custom.js';
 import { dreamRoomCity } from './dreamspace.js';
 import { cameraYaw } from './state.js';
-import { createTurntablePlayer } from './turntable.js';
+import { auraLines } from './narration.js';
+import { canSkipStoryQuestion } from './story.js';
+import { createTurntablePlayer, turntableControlLabel, turntablePreview } from './turntable.js';
 
 const page = document.body.classList.contains('wall-page') ? 'wall'
   : document.body.classList.contains('panel-page') ? 'panel'
@@ -352,9 +354,8 @@ if ((page === 'wall' && !previewFrame?.matches('.preview-wall'))
   const audio = new Audio(); audio.loop = true; window.tzAudio = audio;
   const playTurntable = createTurntablePlayer(audio, document);
   sub(s => {
-    const step = s.routine?.step;
     audio.volume = s.story?.movie ? .12 : .5;
-    playTurntable(step === 2 || (step !== 1 && s.story?.playing) ? s.tastes?.song?.preview : undefined);
+    playTurntable(turntablePreview(s));
   });
 }
 
@@ -381,10 +382,13 @@ if (page === 'wall') {
     show(film, 'film', t.film, () => frame(film, t.film, 'A film I love'));
     show(book, 'book', t.book, () => frame(book, t.book, t.book.by || 'A book I keep close'));
     show(song, 'song', t.song, () => {
-      const tag = el('div', 'tz-tag'); tag.append(el('small', '', 'Now playing'), el('b', '', [t.song.title || t.song.q, t.song.by].filter(Boolean).join(' · ')));
+      const tag = el('div', 'tz-tag'); tag.append(el('small'), el('b', '', [t.song.title || t.song.q, t.song.by].filter(Boolean).join(' · ')));
       const disc = el('div', 'tz-disc'), lab = el('i'); if (t.song.art) lab.style.backgroundImage = `url("${t.song.art}")`; disc.append(lab);
       song.replaceChildren(tag, disc);
     });
+    const songCaption = turntablePreview(s) ? 'Now playing' : 'Selected song';
+    const tag = song.querySelector('small');
+    if (tag && tag.textContent !== songCaption) tag.textContent = songCaption;
     const w = t.word?.q || '';
     if (shown.word !== w) { shown.word = w; word.classList.remove('on'); if (w) { word.replaceChildren(document.createTextNode(w.charAt(0).toUpperCase() + w.slice(1) + '.'), el('small', '', 'This life is yours')); void word.offsetWidth; word.classList.add('on'); } }
   });
@@ -453,7 +457,7 @@ if (page === 'wall') {
   // The owner's 3D void (void.html: glass tile wall, Aura orb, frequency ring, glass capsule) as a transparent frame
   // above the scene images and below the taste objects, captions and tint. The CSS void above stays as the fallback
   // if the frame does not say "void-ready" within 4 seconds.
-  const vframe = el('iframe', 'tz-vframe'); vframe.src = './void.html?v=final6'; vframe.title = ''; vframe.setAttribute('aria-hidden', 'true'); vframe.tabIndex = -1;
+  const vframe = el('iframe', 'tz-vframe'); vframe.src = './void.html?v=final7'; vframe.title = ''; vframe.setAttribute('aria-hidden', 'true'); vframe.tabIndex = -1;
   document.body.append(vframe);
   let frameOn = false, frameSent = { text: null, open: null, ans: null, q: null };
   const toFrame = msg => { try { vframe.contentWindow?.postMessage(msg, '*'); } catch {} };
@@ -642,7 +646,9 @@ if (page === 'wall') {
       } else if (visible && f.ready && f.played !== f.ready) { f.played = f.ready; arrive(k); }
     }
     const song = t.song, nk = song ? [song.title || song.q, song.by].filter(Boolean).join(' · ') : '';
-    if (np.dataset.k !== nk) { np.dataset.k = nk; np.replaceChildren(el('small', '', 'Now playing'), document.createTextNode(nk)); }
+    const caption = turntablePreview(s) ? 'Now playing' : 'Selected song';
+    const key = JSON.stringify([nk, caption]);
+    if (np.dataset.k !== key) { np.dataset.k = key; np.replaceChildren(el('small', '', caption), document.createTextNode(nk)); }
     np.classList.toggle('on', Boolean(nk) && FX.label.ready !== '');
   };
   const homography = (w, h, q) => {
@@ -781,8 +787,9 @@ if (page === 'wall') {
       if (frameOn) {
         if (frameSent.open !== !inVoid) { toFrame({ type: inVoid ? 'reset' : 'dissolve', instant: frameSent.open === null }); frameSent.open = !inVoid; }
         if (frameSent.text !== line) { toFrame({ type: 'aura', text: line }); frameSent.text = line; }
-        const options = s.phase === 'attract' ? [] : (s.auraQ?.options ?? []), chosen = s.auraQ?.chosen ?? null, qk = JSON.stringify([options, chosen]);
-        if (frameSent.q !== qk) { toFrame({ type: 'opts', options, chosen }); frameSent.q = qk; }
+        const question = s.phase === 'attract' ? null : s.auraQ;
+        const { options = [], chosen = null, kind } = question || {}, qk = JSON.stringify([options, chosen, kind]);
+        if (frameSent.q !== qk) { toFrame({ type: 'opts', options, chosen, kind }); frameSent.q = qk; }
         if (frameSent.ans !== null && frameSent.ans !== ans && s.phase !== 'attract') toFrame({ type: 'pulse' });
       }
       frameSent.ans = ans;
@@ -807,13 +814,13 @@ if (page === 'panel') {
   // the one order of the journey, shared by wall and panel
   const CITY = [{ id: 'paris', label: 'Paris' }, { id: 'ny', label: 'New York' }, { id: 'tokyo', label: 'Tokyo' }, { id: 'amalfi', label: 'Amalfi' }];
   const STEPS = [
-    { kind: 'city', ask: 'Where shall I take you?', options: CITY },
+    { kind: 'city', ask: auraLines.city, options: CITY },
     { kind: 'reveal' },
     // time of day removed: the home is always at night
     { kind: 'film', ask: 'A film you love?', options: opts(['Amélie', 'Lost in Translation', 'Before Sunrise', 'La La Land']) },
-    { kind: 'song', ask: 'A song for tonight?', options: opts(['All I Want for Christmas Is You', 'Last Christmas', 'White Christmas', 'The Christmas Song']) },
+    { kind: 'song', ask: auraLines.song, options: opts(['All I Want for Christmas Is You', 'Last Christmas', 'White Christmas', 'The Christmas Song']) },
     { kind: 'book', ask: 'A book you keep close?', options: opts(['The Little Prince', 'Norwegian Wood', 'Demian', 'The Great Gatsby']) },
-    { kind: 'art', ask: 'An artist or artwork you love?', options: opts(['Mark Rothko', 'Claude Monet', 'Hokusai', "Georgia O'Keeffe"]) },
+    { kind: 'art', ask: auraLines.art, options: opts(['Mark Rothko', 'Claude Monet', 'Hokusai', "Georgia O'Keeffe"]) },
     { kind: 'word', ask: 'One word for this life?', options: opts(['Calm', 'Free', 'Radiant', 'Home']) },
   ];
   const DRINKS = [{ id: 'coffee', label: 'Coffee' }, { id: 'matcha', label: 'Matcha' }, { id: 'tea', label: 'Tea' }, { id: 'water', label: 'Water' }];
@@ -837,6 +844,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
 .tz-answers.picked button { opacity: .35; pointer-events: none; }
 .tz-answers.picked button.chosen { opacity: 1; background: #262b27; color: #fff5e3; border-color: #262b27; transform: scale(1.04); }
 .tz-answers .tz-begin { grid-column: 1 / -1; justify-self: center; min-width: 12em; min-height: 13vh; font-size: 2em; background: #262b27; color: #fff5e3; border-color: #262b27; }
+.tz-area .tz-skip { min-height: 44px; min-width: 8em; padding: .5em 1.4em; border: 1px solid #262b27; border-radius: 99em; background: #262b27; color: #fff5e3; font: inherit; font-weight: 700; cursor: pointer; }
 .tz-listen { display: flex; justify-content: center; align-items: center; gap: .6em; min-height: 1.6em; color: var(--ink, #292923); }
 .tz-listen .dot { width: .7em; height: .7em; border-radius: 50%; background: #d6cbbb; flex: none; }
 .tz-listen.on .dot { background: #e0483a; box-shadow: 0 0 0 .35em rgba(224,72,58,.18); animation: tzBreathe 1.2s ease-in-out infinite; }
@@ -846,7 +854,8 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
 .tz-area .tz-links button { color: var(--quiet, #8b8174); font-size: .8em; padding: .3em .7em; }
 .tz-area .tz-row { width: min(100%, 30em); margin: 0; }
 .tz-area .tz-row[hidden] { display: none; }
-.tz-talk, .tz-listen, .tz-area .tz-heard, .tz-area .tz-links { display: none !important; } /* Record removed from the controls (owner) */
+.tz-story-controls { display: flex; justify-content: center; align-items: center; gap: .6em; }
+.tz-area .tz-back { min-height: 44px; padding: .5em 1.4em; border-radius: 99em; }
 .tz-talk { font-size: .76em; }
 .tz-talk.listening { background: #e0483a; border-color: #e0483a; color: #fff; }
 .tz-area .tz-talk { font-size: 1.1em; padding: .8em 2.2em; border-radius: 99em; min-width: 9em; }
@@ -863,16 +872,18 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const listenRow = el('div', 'tz-listen'), heard = el('p', 'tz-heard'), status = el('p', 'tz-status');
   listenRow.append(el('i', 'dot'), heard);
   const links = el('div', 'tz-links');
-  const typeLink = button('', 'Type instead'), skipLink = button('', 'Skip');
-  links.append(typeLink, skipLink); typeLink.hidden = true;
+  const typeLink = button('', 'Type instead'), skipLink = button('tz-skip', 'Skip');
+  const songToggle = button('tz-song-toggle', '');
+  links.append(typeLink, songToggle); typeLink.hidden = true; songToggle.hidden = true; skipLink.hidden = true;
   const fallback = el('form', 'tz-row'), input = el('input'), enter = el('button', '', 'Enter');
   input.autocomplete = 'off'; input.maxLength = 80; fallback.append(input, enter); fallback.hidden = true;
-  area.append(capLine, answers, listenRow, status, fallback, links);
+  area.append(capLine, answers, skipLink, listenRow, status, fallback, links);
   document.querySelector('.panel-content')?.prepend(area);
-  // "Talk to Aura": in the header, next to Reset / Attract (never over the Look pad)
   const talk = button('quiet tz-talk', '● Record');
-  const resetBtn = document.getElementById('reset');
-  area.insertBefore(talk, listenRow); // the voice button sits right under the answers
+  const back = button('quiet tz-back', 'Back');
+  back.setAttribute('aria-label', 'Back to previous selection');
+  const storyControls = el('div', 'tz-story-controls');
+  storyControls.append(back, talk); area.insertBefore(storyControls, listenRow);
   // time of day: one small row next to the room buttons in the dock
   const TIMES = [['morning', 'Morning'], ['day', 'Day'], ['afternoon', 'Afternoon'], ['night', 'Night']];
   const timeRow = el('div', 'dock-group tz-times'); const timeBtns = {};
@@ -910,7 +921,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const speak = (text, then) => {
     const id = session; let finished = false;
     const done = () => { if (finished) return; finished = true; orb.classList.remove('speaking'); if (id === session) then?.(); };
-    setTimeout(done, Math.min(2600, 700 + (text || '').length * 45)); return; // Aura's spoken voice is off: text only
+    if (!text || !synth || typeof SpeechSynthesisUtterance !== 'function') { done(); return; }
     synth.cancel();
     const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = .95; if (voice) u.voice = voice;
     u.onend = done; u.onerror = done;
@@ -964,7 +975,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     startLevel();
     try { r.start(); } catch { rec = null; listening(false); heard.textContent = ''; status.textContent = 'Tap an answer'; }
   };
-  const endTurn = () => { turn = null; stopRec(); hideFallback(); };
+  const endTurn = () => { turn = null; skipLink.hidden = true; stopRec(); hideFallback(); };
 
   // one question = one turn: the wall shows question + options, the panel shows the same options as big buttons
   const renderAnswers = list => {
@@ -973,10 +984,13 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   };
   const markChosen = id => { answers.classList.add('picked'); for (const b of answers.children) b.classList.toggle('chosen', b.dataset.id === id); dispatch({ type: 'aura-pick', id }); };
   const askTurn = (s, i, { text = s.ask, share = true, onAccept, onAnswer }) => {
-    endTurn(); session += 1;
+    endTurn(); const id = ++session;
     const options = s.options || [];
+    const optional = canSkipStoryQuestion(s.kind);
     const finish = async (value, opt) => {
-      if (!turn) return; const id = session; endTurn();
+      if (!turn || id !== session) return;
+      endTurn();
+      if (value === null) { onAnswer(null); return; }
       if (opt) markChosen(opt.id);
       onAccept?.();
       heard.textContent = `“${opt ? opt.label : value}”`; status.textContent = '';
@@ -986,6 +1000,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     turn = {
       misses: 0,
       tap: o => finish(o.label, o),
+      skip: optional ? () => finish(null) : null,
       say: async txt => {
         const value = clean(txt), low = value.toLowerCase();
         let o = options.find(o => low.includes(o.label.toLowerCase()) || (o.id.length > 2 && low.includes(o.id.replace(/[_-]/g, ' '))));
@@ -994,16 +1009,17 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
         try {
           status.textContent = '…';
           const r = await fetch('./api/aura', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: s.ask, options, said: value }), signal: AbortSignal.timeout(7000) });
-          if (r.ok) { const a = await r.json(); if (!o && a.pick) o = options.find(x => x.id === a.pick); if (!o && a.value) said = a.value; if (a.line) { status.textContent = a.line; dispatch({ type: 'aura', text: a.line }); speak(a.line); await new Promise(res => setTimeout(res, 1600)); } else status.textContent = ''; }
+          if (id !== session || !turn) return;
+          if (r.ok) { const a = await r.json(); if (id !== session || !turn) return; if (!o && a.pick) o = options.find(x => x.id === a.pick); if (!o && a.value) said = a.value; if (a.line) { status.textContent = a.line; dispatch({ type: 'aura', text: a.line }); speak(a.line); await new Promise(res => setTimeout(res, 1600)); } else status.textContent = ''; }
           else status.textContent = '';
-        } catch { status.textContent = ''; }
+        } catch { if (id === session && turn) status.textContent = ''; }
         finish(o ? o.label : said, o);
       },
     };
     capLine.textContent = text; heard.textContent = ''; status.textContent = '';
     renderAnswers(options);
-    if (share) dispatch({ type: 'aura', text, options, kind: s.kind, step: i === 99 ? stepNo + 1 : i + 1 });
-    skipLink.hidden = true;
+    if (share) dispatch({ type: 'aura', text, options, kind: s.kind, step: i + 1 });
+    skipLink.hidden = !optional;
     speak(text); // listening starts only when the visitor presses Record
   };
 
@@ -1028,10 +1044,28 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   /* ----- the Christmas story: "This Christmas, spend it in a room full of your taste." ----- */
   const story = patch => dispatch({ type: 'story', patch });
   const ARTQ = STEPS.find(x => x.kind === 'art'), SONGQ = STEPS.find(x => x.kind === 'song');
-  const FILMQ = { ...STEPS.find(x => x.kind === 'film'), ask: 'Which film tonight?' }, BOOKQ = { ...STEPS.find(x => x.kind === 'book'), ask: 'Which book tonight?' };
+  const FILMQ = { ...STEPS.find(x => x.kind === 'film'), ask: auraLines.film }, BOOKQ = { ...STEPS.find(x => x.kind === 'book'), ask: auraLines.book };
   const one = (kind, ask, label) => ({ kind, ask, options: [{ id: kind, label }] });
-  let jid = 0, stepNo = 0;
-  const ask = (s, onAccept) => new Promise(res => askTurn(s, 99, { onAccept, onAnswer: (value, opt) => res({ value, opt }) })).then(r => { stepNo += 1; return r; });
+  let jid = 0, answering = false;
+  const questionHistory = [];
+  const showQuestion = ({ question, next, onAccept }) => {
+    const id = jid, alive = () => id === jid;
+    answering = true;
+    back.disabled = questionHistory.length === 1;
+    askTurn(question, questionHistory.length - 1, {
+      onAccept,
+      onAnswer: (value, opt) => {
+        answering = false;
+        back.disabled = false;
+        return next(value === null ? null : { value, opt }, alive);
+      },
+    });
+  };
+  const ask = (question, next, onAccept) => {
+    const entry = { question, next, onAccept, checkpoint: cur };
+    questionHistory.push(entry);
+    showQuestion(entry);
+  };
   const beat = (text, ms = 2400) => new Promise(res => {
     endTurn(); session += 1; const id = session;
     capLine.textContent = text; renderAnswers([]); heard.textContent = ''; status.textContent = '';
@@ -1039,66 +1073,74 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     speak(text, () => setTimeout(() => res(id === session), ms));
   });
   const getTaste = async (kind, value) => {
+    const id = session;
     status.textContent = 'Finding it…'; let found = {};
     try { found = await lookup[kind](value); } catch { /* offline: keep what was said */ }
-    status.textContent = ''; return { q: value, ...found };
+    if (id === session) status.textContent = '';
+    return { q: value, ...found };
   };
   const yes = r => r.opt ? r.opt.id === 'yes' : YES.test(r.value) && !NO.test(r.value);
-  const CITY_NAME = { paris: 'Paris', ny: 'New York', tokyo: 'Tokyo', amalfi: 'Amalfi' };
-  const journey = async () => {
-    const my = ++jid, alive = () => my === jid; let songPicked = false;
-    // 0. the city
-    let r = await ask(STEPS[0]); if (!alive()) return;
+  const FAREWELLS = { paris: auraLines.farewellParis, ny: auraLines.farewellNewYork, tokyo: auraLines.farewellTokyo, amalfi: auraLines.farewellAmalfi };
+  const city = () => ask(STEPS[0], async (r, alive) => {
     applyCity(r.value, r.opt); dispatch({ type: 'select', selections: { house: 'condo', tone: 'warm_oak' } });
-    // 1. arrive with all the lights off: only the city glows through the windows
     story({ lights: false }); dispatch({ type: 'reveal' });
-    if (!await beat('Welcome home. It is dark in here…', 1200) || !alive()) return;
-    // 2. the light switch
-    r = await ask(one('lights', 'Shall we turn on the lights?', 'Turn on the lights')); if (!alive()) return;
+    if (await beat(auraLines.welcome, 1200) && alive()) lights();
+  });
+  const lights = () => ask(one('lights', auraLines.lights, 'Turn on the lights'), async (_, alive) => {
     story({ lights: true });
-    getTaste('song', 'christmas lofi jazz').then(v => { if (alive() && !songPicked) { dispatch({ type: 'taste', kind: 'song', value: v }); story({ playing: true }); } });
-    if (!await beat('Your room is ready.', 2600) || !alive()) return;
-    // 3. art
-    r = await ask(ARTQ); if (!alive()) return;
-    dispatch({ type: 'taste', kind: 'art', value: await getTaste('art', r.value) }); if (!alive()) return;
-    if (!await beat('On your canvas.', 2200) || !alive()) return;
-    // 4. song: the sleeve goes on the record shelf, then the visitor puts it on the turntable
-    r = await ask(SONGQ); if (!alive()) return;
-    songPicked = true;
-    dispatch({ type: 'taste', kind: 'song', value: await getTaste('song', r.value) }); if (!alive()) return;
-    story({ playing: true });
-    if (!await beat('Now playing.', 2200) || !alive()) return;
-    // 5. the star on the tree
-    r = await ask(one('star', 'One last touch for the tree.', 'Place the star')); if (!alive()) return;
+    if (await beat(auraLines.ready, 2600) && alive()) canvas();
+  });
+  const canvas = () => ask(ARTQ, async (r, alive) => {
+    if (r) {
+      const art = await getTaste('art', r.value); if (!alive()) return;
+      dispatch({ type: 'taste', kind: 'art', value: art });
+      if (!await beat(auraLines.canvas, 2200) || !alive()) return;
+    }
+    song();
+  });
+  const song = () => ask(SONGQ, async (r, alive) => {
+    if (!r) return star();
+    const record = await getTaste('song', r.value); if (!alive()) return;
+    dispatch({ type: 'taste', kind: 'song', value: record });
+    ask(one('play', auraLines.play, 'Play it'), async (_, alive) => {
+      if (await beat(auraLines.playing, 2200) && alive()) star();
+    }, () => story({ playing: true }));
+  });
+  const star = () => ask(one('star', auraLines.star, 'Place the star'), async (_, alive) => {
     story({ star: true });
-    if (!await beat('Now it feels like Christmas.', 3000) || !alive()) return;
-    // 6. a movie or a book (then the other, once, if they like)
-    const movie = async () => {
-      const f = await ask(FILMQ); if (!alive()) return false;
-      const t = await getTaste('film', f.value); if (!alive()) return false;
-      story({ movie: true, reading: false });
-      const p = await ask({ kind: 'popcorn', ask: 'Popcorn?', options: [{ id: 'yes', label: 'Yes, please' }, { id: 'no', label: 'No, thanks' }] }); if (!alive()) return false;
+    if (await beat(auraLines.christmas, 3000) && alive()) entertainment();
+  });
+  const movie = next => ask(FILMQ, async (r, alive) => {
+    if (!r) return next();
+    const film = await getTaste('film', r.value); if (!alive()) return;
+    story({ movie: true, reading: false });
+    ask({ kind: 'popcorn', ask: auraLines.popcorn, options: [{ id: 'yes', label: 'Yes, please' }, { id: 'no', label: 'No, thanks' }] }, async (p, alive) => {
       story({ popcorn: yes(p) });
-      dispatch({ type: 'taste', kind: 'film', value: t });
-      return await beat('Movie night.', 6500) && alive();
-    };
-    const book = async () => {
-      const b = await ask(BOOKQ); if (!alive()) return false;
-      dispatch({ type: 'taste', kind: 'book', value: await getTaste('book', b.value) }); if (!alive()) return false;
-      story({ reading: true, movie: false });
-      return await beat('A quiet chapter by the lamp.', 4000) && alive();
-    };
-    // movie / book removed for the demo: straight to the ending
-    // 7. the ending: warm lights, snow outside, the whole room, a keepsake on the left pool
-    ending(my);
-  };
-  const runStep = () => journey();
+      dispatch({ type: 'taste', kind: 'film', value: film });
+      if (await beat(auraLines.movie, 6500) && alive()) next();
+    });
+  });
+  const book = next => ask(BOOKQ, async (r, alive) => {
+    if (!r) return next();
+    const selected = await getTaste('book', r.value); if (!alive()) return;
+    dispatch({ type: 'taste', kind: 'book', value: selected });
+    story({ reading: true, movie: false });
+    if (await beat(auraLines.chapter, 4000) && alive()) next();
+  });
+  const entertainment = () => ask({ kind: 'choice', ask: auraLines.choice, options: [{ id: 'movie', label: 'Watch a movie' }, { id: 'book', label: 'Read a book' }] }, r => {
+    const first = r.opt?.id || (/book|read/i.test(r.value) ? 'book' : 'movie');
+    const [playFirst, playSecond] = first === 'movie' ? [movie, book] : [book, movie];
+    playFirst(() => ask({
+      kind: 'more', ask: first === 'movie' ? auraLines.moreBook : auraLines.moreMovie,
+      options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No, thank you' }],
+    }, r => yes(r) ? playSecond(finale) : finale()));
+  });
   const morningScreen = () => {
     endTurn(); session += 1; synth?.cancel();
     dispatch({ type: 'aura', text: '' }); // the wall tells the morning in its own captions
     capLine.textContent = 'Good morning. Watch the wall.'; renderAnswers([]); heard.textContent = ''; status.textContent = '';
   };
-  const askDrink = () => askTurn({ kind: 'drink', ask: 'What will you drink?', options: DRINKS }, 9, {
+  const askDrink = () => askTurn({ kind: 'drink', ask: auraLines.drink, options: DRINKS }, 9, {
     onAnswer: (value, opt) => {
       const d = opt?.id || DRINKS.find(x => new RegExp(`\\b${x.id}\\b`, 'i').test(value))?.id || (/\bcafe|latte|espresso\b/i.test(value) ? 'coffee' : 'water');
       dispatch({ type: 'aura', text: '' }); morningScreen(); chooseDrink(d);
@@ -1107,8 +1149,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const ending = my => {
     endTurn(); session += 1; stop();
     story({ ending: true, movie: false, lights: true });
-    const city = CITY_NAME[cur?.dreamCity];
-    const line = city ? `Merry Christmas. This home in ${city} is yours.` : 'Merry Christmas. This home is yours.';
+    const line = FAREWELLS[cur?.dreamCity] || auraLines.farewell;
     dispatch({ type: 'aura', text: line }); speak(line);
     capLine.textContent = line; heard.textContent = ''; status.textContent = '';
     renderAnswers([]); const b = button('tz-begin', 'Begin again'); b.onclick = startJourney; answers.append(b);
@@ -1117,34 +1158,48 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const finale = () => ending(jid);
   const attract = () => {
     jid += 1; endTurn(); session += 1; synth?.cancel(); stop();
+    questionHistory.length = 0;
+    back.hidden = true;
     capLine.textContent = 'Enjoy Christmas in Your Dream City.'; heard.textContent = ''; status.textContent = ''; skipLink.hidden = true;
     renderAnswers([]); const b = button('tz-begin', 'Begin'); b.onclick = startJourney; answers.append(b);
   };
-  let starting = false;
   const startJourney = () => {
-    stop(); starting = true;
-    dispatch({ type: 'reset' }); dispatch({ type: 'start' });
-    starting = false;
-    stepNo = 0; journey();
+    jid += 1; stop(); endTurn();
+    questionHistory.length = 0;
+    dispatch({ type: 'restart-story' });
+    back.hidden = false;
+    city();
   };
 
   /* ----- controls ----- */
+  back.onclick = () => {
+    if (back.disabled || !questionHistory.length) return;
+    if (answering) questionHistory.pop();
+    const previous = questionHistory.at(-1);
+    jid += 1; stop(); endTurn();
+    dispatch({ type: 'restore-story', checkpoint: previous.checkpoint });
+    showQuestion(previous);
+  };
   talk.onclick = () => { if (!turn) { if (!cur || cur.phase === 'attract') startJourney(); return; } if (rec) { try { rec.stop(); } catch {} return; } hideFallback(); listen(); }; // Record, then Stop submits what was heard
   typeLink.onclick = () => { stopRec(); showFallback(''); };
-  skipLink.onclick = () => {}; skipLink.hidden = true; // the story has no skipping
+  skipLink.onclick = () => turn?.skip?.();
+  songToggle.onclick = () => { if (turntableControlLabel(cur)) story({ playing: !cur.story.playing }); };
   fallback.onsubmit = e => { e.preventDefault(); const v = input.value.trim(); if (v && turn) { stopRec(); turn.say(v); } };
 
   /* ----- follow shared state ----- */
   let askedDrinkFor = null, lastPhase = null;
   sub(s => {
     cur = s;
+    const songLabel = turntableControlLabel(s);
+    songToggle.hidden = !songLabel;
+    songToggle.textContent = songLabel;
     const time = s.timeOfDay === 'sunset' ? 'afternoon' : s.timeOfDay;
     for (const t in timeBtns) timeBtns[t].classList.toggle('on', time === t);
     const n = s.routine?.step || 0;
     // the morning routine is gone from the journey (owner's final spec)
     if (n !== 4) askedDrinkFor = null;
     // Reset / Attract (or a reset from anywhere) brings Aura back to Begin
-    if (!starting && s.phase === 'attract' && lastPhase !== null && lastPhase !== 'attract') attract();
+    if (s.phase === 'attract' && lastPhase !== null && lastPhase !== 'attract') attract();
     lastPhase = s.phase;
   });
   attract();

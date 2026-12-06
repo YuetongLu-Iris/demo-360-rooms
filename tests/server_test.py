@@ -9,6 +9,31 @@ from server import DreamHomeServer
 
 
 class SyncServerTests(unittest.TestCase):
+    def test_static_files_revalidate_without_changing_api_cache_headers(self):
+        with DreamHomeServer(("127.0.0.1", 0)) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+            module = f"{base}/js/tastes.js"
+            try:
+                with urlopen(module, timeout=3) as response:
+                    self.assertEqual(response.headers.get_all("Cache-Control"), ["no-cache"])
+                    modified = response.headers["Last-Modified"]
+                with urlopen(Request(module, method="HEAD"), timeout=3) as response:
+                    self.assertEqual(response.headers.get_all("Cache-Control"), ["no-cache"])
+                with self.assertRaises(HTTPError) as cached:
+                    urlopen(Request(module, headers={"If-Modified-Since": modified}), timeout=3)
+                with cached.exception as response:
+                    self.assertEqual(response.code, 304)
+                    self.assertEqual(response.headers.get_all("Cache-Control"), ["no-cache"])
+                with urlopen(f"{base}/api/state", timeout=3) as response:
+                    self.assertEqual(response.headers.get_all("Cache-Control"), ["no-store"])
+                with urlopen(f"{base}/api/events", timeout=3) as response:
+                    self.assertEqual(response.headers.get_all("Cache-Control"), ["no-cache, no-transform"])
+            finally:
+                server.shutdown()
+                thread.join(timeout=3)
+
     def test_room_lookups_do_not_allocate_and_only_idle_rooms_are_evicted(self):
         with patch("server.MAX_ROOMS", 3), DreamHomeServer(("127.0.0.1", 0)) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

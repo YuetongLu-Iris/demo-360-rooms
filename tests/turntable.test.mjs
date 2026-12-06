@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createTurntablePlayer } from '../js/turntable.js';
+import { initialState, reduce } from '../js/state.js';
+import { createTurntablePlayer, turntableControlLabel, turntablePreview } from '../js/turntable.js';
+
+test('turntable controls appear after Play it and keep the selected preview when stopped', () => {
+  const preview = '/song.mp3';
+  const selected = reduce(initialState(), { type: 'taste', kind: 'song', value: { preview } });
+  assert.equal(turntableControlLabel(selected), '');
+  assert.equal(turntablePreview(selected), undefined);
+  const playing = reduce(selected, { type: 'story', patch: { playing: true } });
+  assert.equal(turntableControlLabel(playing), 'Stop song');
+  assert.equal(turntablePreview(playing), preview);
+  const stopped = reduce(playing, { type: 'story', patch: { playing: false } });
+  assert.equal(turntableControlLabel(stopped), 'Start song');
+  assert.equal(turntablePreview(stopped), undefined);
+  assert.deepEqual(reduce(stopped, { type: 'story', patch: { playing: true } }), playing);
+  assert.equal(turntableControlLabel(reduce(playing, { type: 'reset' })), '');
+  assert.equal(turntableControlLabel({ story: { playing: true }, tastes: { song: { title: 'No preview' } } }), '');
+});
 
 test('a blocked turntable preview retries on interaction, and reset stops it', async () => {
   const interactions = new EventTarget();

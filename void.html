@@ -78,16 +78,17 @@ body.void{background-color:#FBFAF7}
 .wall.inworld .opt{text-shadow:0 .2cqh 1.2cqh rgba(0,0,0,.35)}
 @media(prefers-reduced-motion:reduce){.lume i,.opt{animation:none}}
 /* opening + city question: a night preview of each city, no white floor */
-.cities{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);background:#07080c;transition:opacity 2s ease;z-index:1}
+.cities{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);background:#07080c;opacity:0;pointer-events:none;transition:opacity 2s ease;z-index:1}
 .cities figure{margin:0;position:relative;background:center/cover no-repeat;filter:brightness(.78)}
 .cities figure+figure{border-left:.3cqh solid #07080c}
 .cities figcaption{position:absolute;left:0;right:0;bottom:6cqh;text-align:center;color:#fff5e3;font:400 6cqh/1 'Instrument Serif',serif;text-shadow:0 .3cqh 2cqh rgba(0,0,0,.8)}
 .stack{z-index:2}
-.wall.inworld .cities{opacity:0;pointer-events:none}
+.wall.city-choice:not(.inworld) .cities{opacity:1}
 </style>
 </head>
 <body class="void">
 <div class="wall" id="wall">
+<div class="cities"><figure style="background-image:url(assets/cities/paris.jpg)"><figcaption>Paris</figcaption></figure><figure style="background-image:url(assets/cities/ny.jpg)"><figcaption>New York</figcaption></figure><figure style="background-image:url(assets/cities/tokyo.jpg)"><figcaption>Tokyo</figcaption></figure><figure style="background-image:url(assets/cities/amalfi.jpg)"><figcaption>Amalfi</figcaption></figure></div>
 <div class="stack"><div class="say" id="say"></div>
 <div class="opts" id="opts"></div></div>
 <div class="flash" id="flash"></div>
@@ -287,7 +288,7 @@ function dissolve(instant){if(dissolved)return;dissolved=true;cornerTo=1;wall.cl
 function reset(){dissolved=false;cornerTo=0;mixT=-1;glassU.uMix.value=0;wall.classList.remove('inworld');document.body.classList.add('void');glassU.uPulse.value=1}
 addEventListener('message',e=>{const m=e.data;if(!m||typeof m!=='object')return;
  if(m.type==='aura')setLine(m.text);
- else if(m.type==='opts')setOpts(m.options,m.chosen);
+ else if(m.type==='opts'){wall.classList.toggle('city-choice',m.kind==='city');setOpts(m.options,m.chosen)}
  else if(m.type==='pulse'){glassU.uPulse.value=1;flash()}
  else if(m.type==='dissolve')dissolve(!!m.instant);
  else if(m.type==='reset')reset()});
