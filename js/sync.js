@@ -3,6 +3,7 @@ import { room } from './room.js';
 import { cameraInputKey, initialState, reduce } from './state.js';
 
 export const CAMERA_POSE_TTL_MS = 900;
+const NAVIGATION_POST_INTERVAL_MS = 100;
 const clock = createSessionClock();
 export const sessionNow = clock.now;
 
@@ -22,6 +23,9 @@ let previewRelay = false;
 let network = false;
 let queuedActions = [];
 let unsentState = null;
+let stateTimer = null;
+let stateInFlight = false;
+let lastStatePost = -Infinity;
 let poseInFlight = false;
 let poseRevision = 0;
 function read() {
@@ -65,7 +69,7 @@ channel?.addEventListener('message', ({ data }) => {
   if (data?.kind === 'state') {
     accept(data.snapshot);
     if (previewRelay && data.relay) {
-      if (network) sendState(data.snapshot);
+      if (network) sendState(data.snapshot, data.relay.action.type === 'navigate');
       else if (connecting) queuedActions.push(data.relay);
     }
   } else if (data?.kind === 'camera') {
@@ -100,7 +104,7 @@ export function dispatch(action) {
   const next = { ...snapshot, version: snapshot.version + 1, origin, state: reduce(snapshot.state, action, sessionNow(now)) };
   channel?.postMessage({ kind: 'state', snapshot: next, relay: embedded ? { action, now } : null });
   accept(next);
-  if (network) sendState(next);
+  if (network) sendState(next, action.type === 'navigate');
   else if (connecting) queuedActions.push({ action, now });
 }
 export function publishCamera(pose) {
@@ -128,14 +132,28 @@ function ingest(remote, authoritative = false) {
     if (previewRelay) channel?.postMessage({ kind: 'camera', camera: remote.pose });
   }
 }
-async function sendState(next) {
-  unsentState = next;
+function sendState(next, throttled = false) {
+  if (!unsentState || next.version >= unsentState.version) unsentState = next;
+  if (stateInFlight) return;
+  clearTimeout(stateTimer);
+  const delay = NAVIGATION_POST_INTERVAL_MS - (performance.now() - lastStatePost);
+  if (throttled && delay > 0) stateTimer = setTimeout(flushState, delay);
+  else flushState();
+}
+async function flushState() {
+  if (!unsentState || stateInFlight) return;
+  const next = unsentState;
+  stateInFlight = true;
+  lastStatePost = performance.now();
   try {
     const response = await post('state', next);
     if (!response.ok) return;
     ingest(await response.json());
     if (unsentState === next) unsentState = null;
-  } catch {}
+  } catch {} finally {
+    stateInFlight = false;
+    if (unsentState && unsentState !== next) sendState(unsentState, true);
+  }
 }
 async function connect() {
   try {

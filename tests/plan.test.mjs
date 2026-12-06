@@ -9,8 +9,12 @@ test('floor plan drops old camera input immediately and expires live poses witho
   let lastPose;
   let channel;
   let cone;
+  let dot;
   const context = new Proxy({
-    arc(_x, _y, _radius, from, to) { if (from !== 0) cone = (from + to) / 2; },
+    arc(x, y, _radius, from, to) {
+      if (from !== 0) cone = (from + to) / 2;
+      else dot = [x, y];
+    },
   }, { get: (target, key) => target[key] ?? (() => {}) });
   const globals = {
     BroadcastChannel: class extends EventTarget {
@@ -58,4 +62,10 @@ test('floor plan drops old camera input immediately and expires live poses witho
   drawPose(-.31);
   dispatch({ type: 'turn', yaw: .31 });
   drawPose(0);
+  const before = dot;
+  dispatch({ type: 'navigate', strafe: 0, forward: 1, dt: .06, yaw: .4, pitch: .2 });
+  drawPose(.4);
+  assert.ok(dot[0] < before[0] && dot[1] < before[1], 'without a wall, shared state positions the plan dot');
+  sendPose(-1);
+  drawPose(.4);
 });

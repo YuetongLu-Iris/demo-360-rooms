@@ -1,3 +1,4 @@
+import { installControls } from './controls.js';
 import { option, prompts, rooms } from './prompts.js';
 import { dispatch, subscribe } from './sync.js';
 import { createVoice } from './voice.js';
@@ -51,7 +52,8 @@ for (const [id, label] of Object.entries(rooms)) {
   el.addEventListener('click', () => dispatch({ type: 'room', room: id }));
   $('room-buttons').append(el);
 }
-const turns = { left: { yaw: 0.31 }, right: { yaw: -0.31 }, up: { pitch: 0.13 }, down: { pitch: -0.13 } };
+const updateControls = installControls(dispatch, () => state);
+const turns = { left: { yaw: Math.PI / 4 }, right: { yaw: -Math.PI / 4 }, up: { pitch: 0.13 }, down: { pitch: -0.13 } };
 document.querySelectorAll('[data-turn]').forEach(el => el.addEventListener('click', () => dispatch({ type: 'turn', ...turns[el.dataset.turn] })));
 $('previous').onclick = () => dispatch({ type: 'step', delta: -1 });
 $('next').onclick = () => dispatch({ type: 'step', delta: 1 });
@@ -94,7 +96,12 @@ if (voice) $('voice').onclick = () => {
 else unavailable();
 
 subscribe(next => {
+  const previous = state;
   state = next;
+  if (!previous || previous.fixedAngle !== state.fixedAngle) updateControls(state);
+  if (previous && previous.step === state.step && previous.phase === state.phase
+    && previous.room === state.room && previous.autoPan === state.autoPan
+    && prompts.every(p => previous.selections[p.key] === state.selections[p.key])) return;
   const p = prompts[state.step];
   const revealed = state.phase === 'reveal';
   const active = revealed ? prompts.length : state.step;

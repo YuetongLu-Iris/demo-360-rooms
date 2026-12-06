@@ -32,15 +32,33 @@
         <button type="button" class="secondary" id="next">Next</button>
       </div>
     </section>
-    <footer class="dock" aria-label="Wall camera controls">
-      <div class="dock-group">
-        <button type="button" class="quiet" data-turn="left" aria-label="Look Left">← <span>Look Left</span></button>
-        <button type="button" class="quiet" data-turn="right" aria-label="Look Right">→ <span>Look Right</span></button>
-        <button type="button" class="quiet" data-turn="up" aria-label="Look Up">↑ <span>Look Up</span></button>
-        <button type="button" class="quiet" data-turn="down" aria-label="Look Down">↓ <span>Look Down</span></button>
+    <footer class="dock" aria-label="PUBG-style wall camera controls">
+      <div class="thumb-control">
+        <div id="move-joystick" class="thumb-pad joystick" role="group" aria-label="Move joystick">
+          <span class="joystick-marks" aria-hidden="true"><i>▲</i><i>▶</i><i>▼</i><i>◀</i></span>
+          <span id="move-knob" class="joystick-knob" aria-hidden="true"></span>
+        </div>
+        <span class="thumb-caption">Move · WASD / Arrows</span>
       </div>
-      <div class="dock-group" id="room-buttons" aria-label="Jump to room"></div>
-      <button type="button" class="quiet" id="pan" aria-pressed="true">Auto-Pan: On</button>
+      <div class="dock-center">
+        <div class="dock-group" id="room-buttons" aria-label="Jump to room"></div>
+        <div class="dock-group">
+          <button type="button" class="quiet" id="pan" aria-pressed="true">Auto-Pan: On</button>
+          <button type="button" class="quiet" id="fixed-angle" aria-pressed="false">Fixed: Off</button>
+        </div>
+        <div class="dock-group">
+          <button type="button" class="quiet" data-turn="left" aria-label="Look Left 45 degrees">↶ −45°</button>
+          <button type="button" class="quiet" data-turn="right" aria-label="Look Right 45 degrees">↷ +45°</button>
+          <button type="button" class="quiet" data-turn="up" aria-label="Look Up">↑ <span>Up</span></button>
+          <button type="button" class="quiet" data-turn="down" aria-label="Look Down">↓ <span>Down</span></button>
+        </div>
+      </div>
+      <div class="thumb-control">
+        <div id="look-pad" class="thumb-pad look-pad" role="group" aria-label="Drag to look 360 degrees">
+          <span class="look-ring" aria-hidden="true"></span><span id="look-dot" class="look-dot" aria-hidden="true"></span>
+        </div>
+        <span class="thumb-caption">Look · Drag 360°</span>
+      </div>
     </footer>
   </main>
   <script type="module" src="./js/panel.js"></script>
