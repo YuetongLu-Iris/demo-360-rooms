@@ -8,7 +8,7 @@ import { cameraYaw, initialState, reduce } from '../js/state.js';
 test('the themed room keeps left and right turns during questions and the ending', () => {
   const start = initialState(1000);
   const time = 6000;
-  const guided = (state, asking) => dreamCameraYaw(state, cameraYaw(state, 20_000), time, asking);
+  const guided = (state, asking, now = 1000) => dreamCameraYaw(state, cameraYaw(state, now), time, asking);
   const drag = reduce(start, { type: 'navigate', yaw: -.5, pitch: 0, forward: 0, strafe: 0, dt: .03 }, 1000);
   const turn = reduce(drag, { type: 'turn', yaw: 1 }, 1000);
   for (const [asking, story] of [[true, { lights: false }], [false, { ending: true }]]) {
@@ -16,8 +16,24 @@ test('the themed room keeps left and right turns during questions and the ending
     assert.ok(Math.abs(guided({ ...drag, story }, asking) - (neutral - .5)) < 1e-12);
     assert.ok(Math.abs(guided({ ...turn, story }, asking) - (neutral + .5)) < 1e-12);
   }
-  assert.equal(guided(drag, false), cameraYaw(drag, 20_000));
+  assert.equal(guided(drag, false, 20_000), cameraYaw(drag, 20_000));
 });
+
+for (const [phase, asking, story] of [['a question', true, { lights: false }], ['the finale', false, { ending: true }]]) {
+  test(`the first drag during ${phase} starts from the visible Auto-Pan heading`, () => {
+    const now = 31_000;
+    const time = 8000;
+    const state = { ...initialState(1000), phase: 'reveal', story };
+    const renderedYaw = state => dreamCameraYaw(state, cameraYaw(state, now), time, asking);
+    const before = renderedYaw(state);
+    for (const [gesture, yaw, pitch] of [['short right drag', -.05, 0], ['vertical drag', 0, .12]]) {
+      const after = reduce(state, { type: 'navigate', yaw, pitch, forward: 0, strafe: 0, dt: .03 }, now);
+      const yawChange = renderedYaw(after) - before;
+      assert.ok(Math.abs(yawChange - yaw) < 1e-12, `${gesture}: expected yaw change ${yaw}, got ${yawChange}`);
+      assert.equal(after.pitch, pitch);
+    }
+  });
+}
 
 test('walking respects outer walls and both partitions in every house', () => {
   for (const [house, { width, depth }] of Object.entries(houses)) {
