@@ -10,6 +10,7 @@ export const sanitizePreference = text => typeof text === 'string'
 export function samePreferences(a, b) {
   return Boolean(a && b && prompts.every(({ key }) => a.selections[key] === b.selections[key])
     && Object.keys(EMPTY_CUSTOM).every(key => (a.custom?.[key] ?? '') === (b.custom?.[key] ?? ''))
+    && a.customNoteScope === b.customNoteScope
     && JSON.stringify(a.customNoteFields) === JSON.stringify(b.customNoteFields));
 }
 
@@ -35,7 +36,7 @@ const views = [
   [/\bseoul\b/i, 'metro', ['#a6cbea', '#f5e6ed'], '#a7b7c3', '#fff3ec'],
   [/\b(?:ocean|beach|coast(?:al)?|island|maui|sea)\b/i, 'coast', ['#95d2ea', '#faf0ce'], '#92c7ce', '#fff3d5'],
   [/\b(?:mountains?|alps|snow|lake|lakeside)\b/i, 'mountain', ['#a9c9ed', '#e9eff5'], '#aac9cc', '#f5f5ff'],
-  [/\b(?:forest(?![ -]+green\b)|woods|garden|treehouse)\b/i, 'forest', ['#acd1de', '#e4edca'], '#a6bf91', '#f8f3d8'],
+  [/\b(?:forest(?![ -]+green\b)|woods|garden|tree\s?house)\b/i, 'forest', ['#acd1de', '#e4edca'], '#a6bf91', '#f8f3d8'],
   [/\b(?:desert|canyon|sunset)\b/i, 'desert', ['#b8c9e5', '#ffd8ac'], '#e1b389', '#ffe8c8'],
 ];
 const viewNotes = {
@@ -100,17 +101,24 @@ function count(text, noun) {
 }
 const collect = (list, text) => list.filter(([, , pattern]) => pattern.test(text)).map(([id, label]) => ({ id, label }));
 const colorModifiers = /\b(?:warm|cool|pastel|linen|velvet)\b/gi;
+const suiteCount = roomCount(`${bedroomWords}|${bathroomWords}`);
 const locationStops = [
-  roomCount(`${bedroomWords}|${bathroomWords}`), colorModifiers,
+  suiteCount, colorModifiers,
   ...[...hues, ...finishes].map(([pattern]) => pattern),
   ...[...specialty, ...furniture, ...pets].map(([, , pattern]) => pattern),
 ];
 
 function promptLocation(text) {
-  const match = text.match(/\b(?:in|near|overlooking|view of)\s+([\p{L}][\p{L}\p{M}\d'’ .-]*?)(?=\s+(?:with|and|featuring|include|plus)\b|[,;.!?&]|$)/iu);
-  if (match) {
-    const candidate = match[1];
+  const locations = /\b(in|near|overlooking|view of)\s+([\p{L}][\p{L}\p{M}\d'’ .-]*?)(?=\s+(?:with|and|featuring|include|plus)\b|[,;.!?&]|$)/giu;
+  for (let match; (match = locations.exec(text));) {
+    const candidate = match[2];
     const start = match.index + match[0].length - candidate.length;
+    const residence = match[1].toLowerCase() === 'in'
+      && candidate.match(/^an?\s+(.+?)(?=\s+(?:in|near|overlooking|view of)\s|$)/i)?.[1];
+    if (residence && (residence.search(suiteCount) === 0 || explicitShells.some(([pattern]) => pattern.test(residence)))) {
+      locations.lastIndex = start;
+      continue;
+    }
     if (!/^(?:the\s+)?(?:house|room|home|kitchen|bedroom|living room)\b/i.test(candidate)
       && !/^(?:a\s+|the\s+)?forest[ -]+green\b/i.test(candidate)) {
       let end = candidate.length;
@@ -123,6 +131,7 @@ function promptLocation(text) {
     }
   }
   const scenery = views.map(([pattern]) => text.match(pattern)).find(Boolean);
+  if (scenery && /\btree\s?house\b/i.test(scenery[0])) return { city: scenery[0], description: text };
   return scenery
     ? { city: scenery[0], description: text.slice(0, scenery.index) + ' ' + text.slice(scenery.index + scenery[0].length) }
     : { city: '', description: text };
@@ -164,10 +173,13 @@ export function promptPreferenceFields(spec, scope) {
 
 export function savedCustomPreferences(state) {
   const custom = { ...EMPTY_CUSTOM, ...state.custom };
-  if (state.customNoteFields) return { custom, noteFields: state.customNoteFields };
-  const parsed = promptPreferenceFields(parseDreamPrompt(custom.note));
-  for (const key of fields) custom[key] ||= parsed[key] ?? '';
-  return { custom, noteFields: fields.filter(key => custom[key]) };
+  if (!state.customNoteFields) {
+    const parsed = promptPreferenceFields(parseDreamPrompt(custom.note));
+    for (const key of fields) custom[key] ||= parsed[key] ?? '';
+  }
+  const noteFields = state.customNoteFields ?? fields.filter(key => custom[key]);
+  const noteScope = custom.note ? state.customNoteScope ?? noteFields[0] ?? 'house' : null;
+  return { custom, noteFields, noteScope };
 }
 
 export function suiteLabel({ bedrooms, bathrooms }) {

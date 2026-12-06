@@ -34,8 +34,9 @@ export function reduce(state, action, now = Date.now()) {
     case 'custom':
     case 'clear-custom': {
       const next = { ...state.selections };
-      const { custom, noteFields } = savedCustomPreferences(state);
+      const { custom, noteFields, noteScope } = savedCustomPreferences(state);
       let customNoteFields = noteFields;
+      let customNoteScope = noteScope;
       const separate = key => { customNoteFields = customNoteFields.filter(field => field !== key); };
       for (const p of prompts) {
         const value = action.selections?.[p.key];
@@ -52,17 +53,21 @@ export function reduce(state, action, now = Date.now()) {
       } else if (action.type === 'custom' && action.key === 'note') {
         const spec = parseDreamPrompt(action.text);
         const patch = promptPreferenceFields(spec, action.scope);
+        const replacing = noteScope !== null && action.scope === noteScope;
+        if (replacing) for (const key of customNoteFields) custom[key] = '';
         Object.assign(custom, patch);
-        if (hasCustomExtras(spec) || !hasCustomExtras(parseDreamPrompt(custom.note))) {
+        if (replacing || hasCustomExtras(spec) || !hasCustomExtras(parseDreamPrompt(custom.note))) {
           custom.note = spec.text;
           customNoteFields = Object.keys(patch);
+          customNoteScope = action.scope;
         } else for (const key of Object.keys(patch)) separate(key);
       } else if (action.type !== 'select' && Object.hasOwn(EMPTY_CUSTOM, action.key)) {
         custom[action.key] = action.type === 'custom' ? sanitizePreference(action.text) : '';
         separate(action.key);
       }
       if (!customNoteFields.length && !hasCustomExtras(parseDreamPrompt(custom.note))) custom.note = '';
-      const updated = updateMusic({ ...state, phase: 'choose', selections: next, custom, customNoteFields }, now);
+      if (!custom.note) customNoteScope = null;
+      const updated = updateMusic({ ...state, phase: 'choose', selections: next, custom, customNoteFields, customNoteScope }, now);
       return preferredHouse(updated) === preferredHouse(state) ? updated : { ...updated, position: null };
     }
     case 'step': return { ...state, phase: 'choose', step: state.phase === 'reveal' ? prompts.length - 1 : Math.min(prompts.length - 1, Math.max(0, state.step + action.delta)) };

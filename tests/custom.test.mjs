@@ -45,6 +45,20 @@ test('0002: scoped custom answers merge and preserve the earlier scenery and lay
   assert.equal(cleared.custom.city, '');
 });
 
+test('editing a custom note drops removed features and fields, but keeps an independently entered tone', () => {
+  const original = apply('A villa in Kyoto with a piano');
+  const otherStep = apply('lavender and birch', 'tone', original);
+  const withoutPiano = apply('A villa in Kyoto', 'house', JSON.parse(JSON.stringify(otherStep)));
+  assert.equal(withoutPiano.custom.note, 'A villa in Kyoto');
+  assert.deepEqual(interpretCustomPreferences(withoutPiano).spec.props, []);
+  const withoutCity = apply('A villa with a piano', 'house', withoutPiano);
+  const design = interpretCustomPreferences(withoutCity);
+  assert.equal(design.city.id, initialState().selections.city);
+  assert.equal(design.spec.city, '');
+  assert.deepEqual(design.spec.props.map(prop => prop.id), ['piano']);
+  assert.equal(design.tone.label, 'lavender and birch');
+});
+
 test('one sentence can mix a work studio, room counts, arbitrary towns, colors, furniture, and pets', () => {
   const text = 'Work studio in Saint-Rémy, 5 bedrooms, five bathrooms, warm sage, a dog and a piano';
   const spec = parseDreamPrompt(text);
@@ -82,6 +96,30 @@ test('0004: an explicit townhouse takes priority and a work studio does not sele
   const apartment = interpretCustomPreferences(apply('Studio apartment'));
   assert.equal(apartment.house.id, 'condo');
   assert.equal(apartment.spec.rooms.some(r => r.id === 'studio'), false);
+});
+
+test('a treehouse requested after furniture still selects the loft shell', () => {
+  for (const text of ['a piano and a treehouse', 'a piano and a tree house']) {
+    const state = apply(text);
+    assert.equal(preferredHouse(state), 'townhouse_loft');
+    const design = interpretCustomPreferences(state);
+    assert.equal(design.house.id, 'townhouse_loft');
+    assert.equal(design.city.scene, 'forest');
+    assert.deepEqual(design.spec.props.map(prop => prop.id), ['piano']);
+  }
+});
+
+test('a residential description after "in a" is not interpreted as a city', () => {
+  for (const text of ['I want to live in a 3 bedroom condo', 'I want to live in a three-bedroom condo']) {
+    const { spec, house } = interpretCustomPreferences(apply(text));
+    assert.equal(spec.city, '');
+    assert.equal(spec.bedrooms, 3);
+    assert.equal(house.id, 'condo');
+  }
+  assert.equal(parseDreamPrompt('I want to live in a cozy mansion').city, '');
+  assert.equal(preferredHouse(apply('I want to live in a cozy mansion')), 'mansion');
+  assert.equal(parseDreamPrompt('I want to live in an apartment in Kyoto').city, 'Kyoto');
+  assert.equal(parseDreamPrompt('I want to live in a forest').city, 'a forest');
 });
 
 test('0005: city capture stops before room counts, colors, and features without commas', () => {

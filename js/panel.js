@@ -145,7 +145,7 @@ subscribe(next => {
     && previous.room === state.room && previous.autoPan === state.autoPan
     && samePreferences(previous, state)) return;
   const p = prompts[state.step];
-  const { custom: preferences, noteFields } = savedCustomPreferences(state);
+  const { custom: preferences, noteFields, noteScope } = savedCustomPreferences(state);
   clearKey = preferences.note && (!preferences[p.key] || noteFields.includes(p.key)) ? 'note' : p.key;
   const custom = sanitizePreference(preferences[clearKey]);
   const { spec } = interpretCustomPreferences(state);
@@ -164,8 +164,9 @@ subscribe(next => {
     input.placeholder = placeholders[p.key];
     renderedStep = state.step;
   }
-  if (renderedPreference !== custom || previous?.step !== state.step) input.value = custom;
-  renderedPreference = custom;
+  const editable = p.key === noteScope ? preferences.note : noteFields.includes(p.key) ? '' : preferences[p.key];
+  if (renderedPreference !== editable || previous?.step !== state.step) input.value = editable;
+  renderedPreference = editable;
   $('custom-chip').hidden = !custom;
   $('custom-value').textContent = custom;
   $('custom-value').title = custom;
