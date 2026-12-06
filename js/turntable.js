@@ -1,3 +1,13 @@
+export function turntablePreview(state) {
+  const step = state.routine?.step;
+  return step === 2 || (step !== 1 && state.story?.playing) ? state.tastes?.song?.preview : undefined;
+}
+
+export function turntableControlLabel(state) {
+  if (!state.tastes?.song?.preview || typeof state.story?.playing !== 'boolean') return '';
+  return state.story.playing ? 'Stop song' : 'Start song';
+}
+
 export function createTurntablePlayer(audio, interactions) {
   let requested = '';
   let loaded = '';
