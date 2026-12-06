@@ -880,7 +880,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   document.querySelector('.panel-content')?.prepend(area);
   const talk = button('quiet tz-talk', '● Record');
   const back = button('quiet tz-back', 'Back');
-  back.setAttribute('aria-label', 'Back to city choices');
+  back.setAttribute('aria-label', 'Back to previous selection');
   const storyControls = el('div', 'tz-story-controls');
   storyControls.append(back, talk); area.insertBefore(storyControls, listenRow);
   // time of day: one small row next to the room buttons in the dock
@@ -1017,7 +1017,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
     };
     capLine.textContent = text; heard.textContent = ''; status.textContent = '';
     renderAnswers(options);
-    if (share) dispatch({ type: 'aura', text, options, kind: s.kind, step: i === 99 ? stepNo + 1 : i + 1 });
+    if (share) dispatch({ type: 'aura', text, options, kind: s.kind, step: i + 1 });
     skipLink.hidden = !optional;
     speak(text); // listening starts only when the visitor presses Record
   };
@@ -1045,8 +1045,26 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const ARTQ = STEPS.find(x => x.kind === 'art'), SONGQ = STEPS.find(x => x.kind === 'song');
   const FILMQ = { ...STEPS.find(x => x.kind === 'film'), ask: auraLines.film }, BOOKQ = { ...STEPS.find(x => x.kind === 'book'), ask: auraLines.book };
   const one = (kind, ask, label) => ({ kind, ask, options: [{ id: kind, label }] });
-  let jid = 0, stepNo = 0;
-  const ask = (s, onAccept) => new Promise(res => askTurn(s, 99, { onAccept, onAnswer: (value, opt) => res(value === null ? null : { value, opt }) })).then(r => { stepNo += 1; return r; });
+  let jid = 0, answering = false;
+  const questionHistory = [];
+  const showQuestion = ({ question, next, onAccept }) => {
+    const id = jid, alive = () => id === jid;
+    answering = true;
+    back.disabled = questionHistory.length === 1;
+    askTurn(question, questionHistory.length - 1, {
+      onAccept,
+      onAnswer: (value, opt) => {
+        answering = false;
+        back.disabled = false;
+        return next(value === null ? null : { value, opt }, alive);
+      },
+    });
+  };
+  const ask = (question, next, onAccept) => {
+    const entry = { question, next, onAccept, checkpoint: cur };
+    questionHistory.push(entry);
+    showQuestion(entry);
+  };
   const beat = (text, ms = 2400) => new Promise(res => {
     endTurn(); session += 1; const id = session;
     capLine.textContent = text; renderAnswers([]); heard.textContent = ''; status.textContent = '';
@@ -1062,65 +1080,60 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   };
   const yes = r => r.opt ? r.opt.id === 'yes' : YES.test(r.value) && !NO.test(r.value);
   const FAREWELLS = { paris: auraLines.farewellParis, ny: auraLines.farewellNewYork, tokyo: auraLines.farewellTokyo, amalfi: auraLines.farewellAmalfi };
-  const journey = async () => {
-    const my = ++jid, alive = () => my === jid;
-    // 0. the city
-    let r = await ask(STEPS[0]); if (!alive()) return;
+  const city = () => ask(STEPS[0], async (r, alive) => {
     applyCity(r.value, r.opt); dispatch({ type: 'select', selections: { house: 'condo', tone: 'warm_oak' } });
-    // 1. arrive with all the lights off: only the city glows through the windows
     story({ lights: false }); dispatch({ type: 'reveal' });
-    if (!await beat(auraLines.welcome, 1200) || !alive()) return;
-    // 2. the light switch
-    r = await ask(one('lights', auraLines.lights, 'Turn on the lights')); if (!alive()) return;
+    if (await beat(auraLines.welcome, 1200) && alive()) lights();
+  });
+  const lights = () => ask(one('lights', auraLines.lights, 'Turn on the lights'), async (_, alive) => {
     story({ lights: true });
-    if (!await beat(auraLines.ready, 2600) || !alive()) return;
-    // 3. art
-    r = await ask(ARTQ); if (!alive()) return;
+    if (await beat(auraLines.ready, 2600) && alive()) canvas();
+  });
+  const canvas = () => ask(ARTQ, async (r, alive) => {
     if (r) {
       const art = await getTaste('art', r.value); if (!alive()) return;
       dispatch({ type: 'taste', kind: 'art', value: art });
       if (!await beat(auraLines.canvas, 2200) || !alive()) return;
     }
-    // 4. song: the sleeve goes on the record shelf, then the visitor puts it on the turntable
-    r = await ask(SONGQ); if (!alive()) return;
-    if (r) {
-      const song = await getTaste('song', r.value); if (!alive()) return;
-      dispatch({ type: 'taste', kind: 'song', value: song });
-      await ask(one('play', auraLines.play, 'Play it'), () => story({ playing: true })); if (!alive()) return;
-      if (!await beat(auraLines.playing, 2200) || !alive()) return;
-    }
-    // 5. the star on the tree
-    r = await ask(one('star', auraLines.star, 'Place the star')); if (!alive()) return;
+    song();
+  });
+  const song = () => ask(SONGQ, async (r, alive) => {
+    if (!r) return star();
+    const record = await getTaste('song', r.value); if (!alive()) return;
+    dispatch({ type: 'taste', kind: 'song', value: record });
+    ask(one('play', auraLines.play, 'Play it'), async (_, alive) => {
+      if (await beat(auraLines.playing, 2200) && alive()) star();
+    }, () => story({ playing: true }));
+  });
+  const star = () => ask(one('star', auraLines.star, 'Place the star'), async (_, alive) => {
     story({ star: true });
-    if (!await beat(auraLines.christmas, 3000) || !alive()) return;
-    // 6. a movie or a book (then the other, once, if they like)
-    const movie = async () => {
-      const f = await ask(FILMQ); if (!alive()) return false;
-      if (!f) return true;
-      const t = await getTaste('film', f.value); if (!alive()) return false;
-      story({ movie: true, reading: false });
-      const p = await ask({ kind: 'popcorn', ask: auraLines.popcorn, options: [{ id: 'yes', label: 'Yes, please' }, { id: 'no', label: 'No, thanks' }] }); if (!alive()) return false;
+    if (await beat(auraLines.christmas, 3000) && alive()) entertainment();
+  });
+  const movie = next => ask(FILMQ, async (r, alive) => {
+    if (!r) return next();
+    const film = await getTaste('film', r.value); if (!alive()) return;
+    story({ movie: true, reading: false });
+    ask({ kind: 'popcorn', ask: auraLines.popcorn, options: [{ id: 'yes', label: 'Yes, please' }, { id: 'no', label: 'No, thanks' }] }, async (p, alive) => {
       story({ popcorn: yes(p) });
-      dispatch({ type: 'taste', kind: 'film', value: t });
-      return await beat(auraLines.movie, 6500) && alive();
-    };
-    const book = async () => {
-      const b = await ask(BOOKQ); if (!alive()) return false;
-      if (!b) return true;
-      const t = await getTaste('book', b.value); if (!alive()) return false;
-      dispatch({ type: 'taste', kind: 'book', value: t });
-      story({ reading: true, movie: false });
-      return await beat(auraLines.chapter, 4000) && alive();
-    };
-    r = await ask({ kind: 'choice', ask: auraLines.choice, options: [{ id: 'movie', label: 'Watch a movie' }, { id: 'book', label: 'Read a book' }] }); if (!alive()) return;
+      dispatch({ type: 'taste', kind: 'film', value: film });
+      if (await beat(auraLines.movie, 6500) && alive()) next();
+    });
+  });
+  const book = next => ask(BOOKQ, async (r, alive) => {
+    if (!r) return next();
+    const selected = await getTaste('book', r.value); if (!alive()) return;
+    dispatch({ type: 'taste', kind: 'book', value: selected });
+    story({ reading: true, movie: false });
+    if (await beat(auraLines.chapter, 4000) && alive()) next();
+  });
+  const entertainment = () => ask({ kind: 'choice', ask: auraLines.choice, options: [{ id: 'movie', label: 'Watch a movie' }, { id: 'book', label: 'Read a book' }] }, r => {
     const first = r.opt?.id || (/book|read/i.test(r.value) ? 'book' : 'movie');
-    if (!await (first === 'movie' ? movie() : book())) return;
-    r = await ask({ kind: 'more', ask: first === 'movie' ? auraLines.moreBook : auraLines.moreMovie, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No, thank you' }] }); if (!alive()) return;
-    if (yes(r) && !await (first === 'movie' ? book() : movie())) return;
-    // 7. the ending: warm lights, snow outside, the whole room, a keepsake on the left pool
-    ending(my);
-  };
-  const runStep = () => journey();
+    const [playFirst, playSecond] = first === 'movie' ? [movie, book] : [book, movie];
+    playFirst(() => ask({
+      kind: 'more', ask: first === 'movie' ? auraLines.moreBook : auraLines.moreMovie,
+      options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No, thank you' }],
+    }, r => yes(r) ? playSecond(finale) : finale()));
+  });
   const morningScreen = () => {
     endTurn(); session += 1; synth?.cancel();
     dispatch({ type: 'aura', text: '' }); // the wall tells the morning in its own captions
@@ -1144,19 +1157,28 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   const finale = () => ending(jid);
   const attract = () => {
     jid += 1; endTurn(); session += 1; synth?.cancel(); stop();
+    questionHistory.length = 0;
     back.hidden = true;
     capLine.textContent = 'Create a home of your taste!'; heard.textContent = ''; status.textContent = ''; skipLink.hidden = true;
     renderAnswers([]); const b = button('tz-begin', 'Begin'); b.onclick = startJourney; answers.append(b);
   };
   const startJourney = () => {
-    stop(); endTurn();
+    jid += 1; stop(); endTurn();
+    questionHistory.length = 0;
     dispatch({ type: 'restart-story' });
     back.hidden = false;
-    stepNo = 0; journey();
+    city();
   };
 
   /* ----- controls ----- */
-  back.onclick = startJourney;
+  back.onclick = () => {
+    if (back.disabled || !questionHistory.length) return;
+    if (answering) questionHistory.pop();
+    const previous = questionHistory.at(-1);
+    jid += 1; stop(); endTurn();
+    dispatch({ type: 'restore-story', checkpoint: previous.checkpoint });
+    showQuestion(previous);
+  };
   talk.onclick = () => { if (!turn) { if (!cur || cur.phase === 'attract') startJourney(); return; } if (rec) { try { rec.stop(); } catch {} return; } hideFallback(); listen(); }; // Record, then Stop submits what was heard
   typeLink.onclick = () => { stopRec(); showFallback(''); };
   skipLink.onclick = () => turn?.skip?.();

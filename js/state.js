@@ -25,6 +25,7 @@ function reduceAction(state, action, now) {
   switch (action.type) {
     case 'start': return { ...state, phase: 'choose', step: 0 };
     case 'restart-story': return { ...initialState(now), phase: 'choose' };
+    case 'restore-story': return { ...action.checkpoint, aura: '', auraQ: null };
     case 'select':
     case 'custom':
     case 'clear-custom': {

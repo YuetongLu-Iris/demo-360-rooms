@@ -66,8 +66,19 @@ async function page(surface, path, roomName = room, initScript) {
 
 async function previewNarration() {
   const previewRoom = room + '-preview';
+  const wave = Buffer.concat([Buffer.from('UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQgAAAA=', 'base64'), Buffer.alloc(1600)]);
+  wave.writeUInt32LE(wave.length - 8, 4);
+  wave.writeUInt32LE(wave.length - 44, 40);
+  for (let i = 0; i < 800; i++) wave.writeInt16LE(Math.round(Math.sin(i * Math.PI * .11) * 4000), 44 + i * 2);
   const preview = await page(null, '', previewRoom, `
     window.auraCitySpeech = [];
+    const originalFetch = window.fetch;
+    window.fetch = (url, ...args) => String(url).startsWith('https://itunes.apple.com/search?media=music')
+      ? Promise.resolve(Response.json({ results: [{
+          trackName: 'Test record',
+          previewUrl: 'data:audio/wav;base64,${wave.toString('base64')}',
+        }] }))
+      : originalFetch(url, ...args);
     Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {
       constructor(text) { this.text = text; }
     } });
@@ -118,6 +129,7 @@ async function previewNarration() {
     'static preview canceled the city prompt instead of keeping the journey active');
   console.log('Static venue preview: Begin kept the city question and its system-voice narration active');
   assert.equal(await preview.evalJS(`${back}.checkVisibility()`), true, 'Back is visible at the first question');
+  assert.equal(await preview.evalJS(`${back}.disabled`), true, 'Back has nowhere to go at the first question');
 
   const answers = id => `.tz-answers [data-id="${id}"]`;
   const select = async id => {
@@ -127,27 +139,60 @@ async function previewNarration() {
   };
   const skipButton = `${panel}.document.querySelector('.tz-skip')`;
   assert.equal(await preview.evalJS(`${skipButton}.hidden`), true, 'city must be selected');
-  await select('paris');
-  await eventually(() => preview.evalJS(`!!${panel}.document.querySelector(${JSON.stringify(answers('lights'))})`), 'lights question not shown');
-  assert.equal(await preview.evalJS(`${skipButton}.hidden`), true, 'lights must be turned on');
-  await select('lights');
-  const touchButton = async (buttonSelector, question, failure) => {
+  const touchButton = async (buttonSelector, question, failure, minHeight = 44) => {
     const point = await eventually(() => preview.evalJS(`(() => {
       const frame = document.querySelector('.preview-panel');
       const doc = frame.contentDocument;
       const button = doc.querySelector(${JSON.stringify(buttonSelector)});
-      if (!doc.querySelector(${JSON.stringify(question)}) || !button.checkVisibility()) return;
+      if (!doc.querySelector(${JSON.stringify(question)}) || !button?.checkVisibility() || button.disabled) return;
       button.scrollIntoView({ block: 'nearest' });
       const b = button.getBoundingClientRect(), f = frame.getBoundingClientRect();
       const x = b.x + b.width / 2, y = b.y + b.height / 2;
-      if (b.height < 44 || doc.elementFromPoint(x, y) !== button) return;
+      if (b.height < ${minHeight} || doc.elementFromPoint(x, y) !== button) return;
       return { x: x + f.x, y: y + f.y };
     })()`), failure);
     await preview.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await preview.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
   const skip = id => touchButton('.tz-skip', answers(id), `Skip is not visible and touchable for ${id}`);
+  const goBack = id => touchButton('.tz-back', answers(id), `Back is not visible and touchable at ${id}`);
+  await select('paris');
+  await goBack('lights');
+  await eventually(() => preview.evalJS(`staticEcho.at(-1)?.auraQ?.kind === 'city' && !staticEcho.at(-1)?.dreamCity`),
+    'Back from lights did not restore the city question');
+  await select('tokyo');
+  await eventually(() => preview.evalJS(`!!${panel}.document.querySelector(${JSON.stringify(answers('lights'))})`), 'lights question not shown');
+  assert.equal(await preview.evalJS(`${skipButton}.hidden`), true, 'lights must be turned on');
+  await select('lights');
+  await goBack('mark-rothko');
+  await preview.evalJS(`(async () => {
+    const { subscribe } = await ${wall}.eval("import('./js/sync.js')");
+    subscribe(state => window.backWallState = state);
+  })()`);
+  const restoredLights = `s?.phase === 'reveal' && s.dreamCity === 'tokyo' && s.story?.lights === false
+    && s.auraQ?.kind === 'lights' && s.auraQ.step === 2 && !s.auraQ.chosen`;
+  await eventually(() => preview.evalJS(`((s) => ${restoredLights})(backWallState)
+    && ${panel}.auraCitySpeech.filter(line => line.text === 'Shall we turn on the lights?' && line.ended && line.voice === 'Samantha').length >= 2`),
+    'Back from canvas did not keep Tokyo and restore the wall lights question and narration');
+  const late = await page(null, 'pool-left.html', previewRoom);
+  await eventually(() => late.evalJS(`((s) => ${restoredLights})(sample.at(-1))
+    && document.querySelector('.tz-history .tz-h b')?.textContent === 'Tokyo'`),
+    'late pool did not hydrate the previous question and kept city');
+  await preview.call('Page.bringToFront');
+  console.log('Static venue preview: Back returned lights to city, then canvas to lights while preserving the new city on the wall and late pool');
+  await select('lights');
   await skip('mark-rothko');
+  await select('clair-de-lune');
+  await touchButton(answers('play'), answers('play'), 'Play it was not touchable', 1);
+  await eventually(() => preview.evalJS(`${panel}.tzAudio?.currentTime > 0 && !${panel}.tzAudio.paused`), 'Play it did not start the song fixture');
+  await goBack('star');
+  await eventually(() => preview.evalJS(`backWallState?.auraQ?.kind === 'play' && !backWallState.story?.playing
+    && backWallState.tastes?.song?.title === 'Test record' && ${panel}.tzAudio.paused`),
+    'Back did not stop playback and preserve the song selection on the Play it question');
+  await goBack('play');
+  await eventually(() => preview.evalJS(`backWallState?.auraQ?.kind === 'song' && !backWallState.tastes?.song`),
+    'Back to the song question did not clear the old song choice');
+  console.log('Static venue preview: Play it started the song fixture; Back stopped playback and restored the previous questions');
   await skip('clair-de-lune');
   await select('star');
   await select('movie');
@@ -157,29 +202,9 @@ async function previewNarration() {
   await eventually(() => preview.evalJS(`staticEcho.some(s => s.story?.ending && !Object.keys(s.tastes || {}).length)`),
     'skipping the optional choices did not reach the ending without saving them');
   console.log('Static venue preview: city and lights were required; touching Skip advanced past canvas, song, movie and book');
-  await preview.evalJS(`(async () => {
-    const { dispatch } = await ${panel}.eval("import('./js/sync.js')");
-    dispatch({ type: 'taste', kind: 'art', value: { title: 'Test canvas' } });
-    const { subscribe } = await ${wall}.eval("import('./js/sync.js')");
-    subscribe(state => window.backWallState = state);
-  })()`);
-  await eventually(() => preview.evalJS(`backWallState?.dreamCity === 'paris' && backWallState?.tastes?.art?.title === 'Test canvas'`),
-    'wall did not receive the original choices');
   await touchButton('.tz-back', '.tz-begin', 'Back is not visible and touchable at the ending');
-  const restarted = `s?.phase === 'choose' && s.auraQ?.kind === 'city' && s.auraQ.step === 1 && !s.dreamCity && !s.story && !s.tastes`;
-  await eventually(() => preview.evalJS(`((s) => ${restarted})(backWallState)
-    && !!${panel}.document.querySelector(${JSON.stringify(answers('paris'))})
-    && ${panel}.auraCitySpeech.filter(line => line.text === 'Where shall I take you?' && line.ended).length >= 2`),
-    'Back did not clear the wall choices and restart the city question and narration');
-  const late = await page(null, 'pool-left.html', previewRoom);
-  await eventually(() => late.evalJS(`((s) => ${restarted})(sample.at(-1))
-    && !document.querySelector('.tz-history')?.textContent.includes('Test canvas')
-    && document.querySelector('.tz-history .tz-h.empty b')?.textContent === '…'`),
-    'late pool did not hydrate the cleared choices and city question');
-  await preview.call('Page.bringToFront');
-  await select('tokyo');
-  await eventually(() => late.evalJS(`sample.at(-1)?.dreamCity === 'tokyo'`), 'visitor could not pick a different city after Back');
-  console.log('Static venue preview: touching Back restarted the city question, cleared the wall and late pool, and let the visitor pick again');
+  await eventually(() => late.evalJS(`sample.at(-1)?.auraQ?.kind === 'book' && !sample.at(-1)?.story?.ending`),
+    'Back from the ending did not return to the book question');
 }
 
 async function standaloneSync() {

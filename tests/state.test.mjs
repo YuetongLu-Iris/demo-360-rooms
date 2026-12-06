@@ -15,6 +15,15 @@ test('restarting the story clears every previous choice and starts choosing in o
   assert.deepEqual(reduce(active, { type: 'restart-story' }, 200), { ...initialState(200), phase: 'choose' });
 });
 
+test('restoring a question checkpoint preserves earlier choices and discards later answers', () => {
+  const home = reduce(initialState(100), { type: 'dreamCity', value: 'tokyo' }, 100);
+  const dark = reduce(reduce(home, { type: 'reveal' }), { type: 'story', patch: { lights: false } });
+  const checkpoint = reduce(dark, { type: 'aura', text: 'Welcome home' });
+  const lit = reduce(checkpoint, { type: 'story', patch: { lights: true } });
+  const canvas = reduce(lit, { type: 'taste', kind: 'art', value: { title: 'Test canvas' } });
+  assert.deepEqual(reduce(canvas, { type: 'restore-story', checkpoint }), { ...dark, aura: '', auraQ: null });
+});
+
 test('LAN clock keeps camera heading and the four-second nudge pause across ±60s skew', () => {
   let time = 100000;
   const clocks = [0, 60000, -60000].map(skew => {

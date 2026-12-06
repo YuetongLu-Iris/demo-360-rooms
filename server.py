@@ -102,6 +102,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("X-Dream-Home-Sync", "sse")
+        if self.command in ("GET", "HEAD") and not urlsplit(self.path).path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def log_request(self, code="-", size="-"):
