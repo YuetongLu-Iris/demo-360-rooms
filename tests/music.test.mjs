@@ -182,6 +182,23 @@ test('applying a palette keeps a standalone genre while adapting the arrangement
   assert.notEqual(updated.music.track.direction.mood.energy, bossa.music.track.direction.mood.energy);
 });
 
+test('clearing mixed soundtrack cues keeps the palette and the saved home', () => {
+  const playing = reduce(initialState(), { type: 'music-play', seed: 7 });
+  const home = reduce(playing, { type: 'custom', key: 'note', scope: 'house', text: 'a villa in Paris with four bedrooms and a dog' });
+  const text = 'sage birch with jazz music';
+  const apply = state => reduce(state, { type: 'custom', key: 'note', scope: 'tone', text });
+  const mixed = apply(home);
+  assert.equal(mixed.musicPrompt, text);
+  assert.equal(mixed.music.track.direction.id, 'swing');
+  const cleared = reduce(mixed, { type: 'clear-custom', key: 'music' });
+  assert.deepEqual(cleared.custom, mixed.custom);
+  assert.equal(cleared.music.track.selections.tone, 'sage_birch');
+  assert.equal(cleared.music.track.direction.id, 'musette');
+  const restarted = reduce(reduce(cleared, { type: 'music-stop' }), { type: 'music-play', seed: 7 });
+  assert.equal(restarted.music.track.direction.id, 'musette');
+  assert.equal(apply(restarted).music.track.direction.id, 'swing');
+});
+
 test('applying and clearing a standalone soundtrack prompt keep the home revealed', () => {
   const revealed = reduce(initialState(), { type: 'reveal' });
   const playing = reduce(revealed, { type: 'music-play', seed: 1 });

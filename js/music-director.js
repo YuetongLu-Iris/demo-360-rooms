@@ -144,9 +144,10 @@ export function musicCues(prompt = '') {
   };
 }
 
-export function recommendMusic({ house, city, tone, cityText, toneText, houseText, prompt, designPrompt, allowPromptLocation = true }) {
-  const primary = musicCues(prompt);
-  const contexts = [designPrompt, houseText, cityText, toneText].filter(Boolean).map(musicCues);
+export function recommendMusic({ house, city, tone, cityText, toneText, houseText, prompt, designPrompt, allowPromptLocation = true, clearedMusicPrompts = [] }) {
+  const primary = musicCues(clearedMusicPrompts.includes(prompt) ? '' : prompt);
+  const contexts = [designPrompt, houseText, cityText, toneText]
+    .filter(text => text && !clearedMusicPrompts.includes(text)).map(musicCues);
   const genres = [primary, ...contexts].find(cues => cues.genres.length)?.genres ?? [];
   const voices = [primary, ...contexts].find(cues => cues.voices.length)?.voices ?? [];
   const feelings = [...new Set([primary, ...contexts].flatMap(cues => cues.moods))];

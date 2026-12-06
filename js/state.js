@@ -24,6 +24,7 @@ function musicTrack(state, seed) {
   return { seed, selections, direction: recommendMusic({
     ...selections, cityText: custom.city, toneText: custom.tone, houseText: custom.house, prompt,
     designPrompt: state.musicPrompt ? custom.note : '',
+    clearedMusicPrompts: state.clearedMusicPrompts,
     allowPromptLocation: Boolean(custom.city || !parseDreamPrompt(prompt).city),
   }) };
 }
@@ -46,6 +47,7 @@ export function reduce(state, action, now = Date.now()) {
       let customNoteFields = noteFields;
       let customNoteScope = noteScope;
       let musicPrompt = state.musicPrompt ?? null;
+      let clearedMusicPrompts = state.clearedMusicPrompts ?? [];
       let phase = 'choose';
       const separate = key => { customNoteFields = customNoteFields.filter(field => field !== key); };
       for (const p of prompts) {
@@ -62,10 +64,12 @@ export function reduce(state, action, now = Date.now()) {
         custom.note = '';
         musicPrompt = null;
       } else if (action.type === 'clear-custom' && action.key === 'music') {
+        if (musicPrompt && Object.values(custom).includes(musicPrompt)) clearedMusicPrompts = [...clearedMusicPrompts, musicPrompt];
         musicPrompt = null;
         phase = state.phase;
       } else if (action.type === 'custom' && action.key === 'note') {
         const spec = parseDreamPrompt(action.text);
+        clearedMusicPrompts = clearedMusicPrompts.filter(text => text !== spec.text);
         const cues = musicCues(spec.text);
         const hasMusicCues = Boolean(cues.genres.length || cues.voices.length || cues.moods.length || cues.settings.length || cues.requested);
         const directMusic = cues.genres.length || cues.voices.length || cues.requested || /\b(?:music|soundtrack|playlist)\b/i.test(spec.text)
@@ -99,7 +103,8 @@ export function reduce(state, action, now = Date.now()) {
       }
       if (!customNoteFields.length && !hasCustomExtras(parseDreamPrompt(custom.note))) custom.note = '';
       if (!custom.note) customNoteScope = null;
-      const updated = updateMusic({ ...state, phase, selections: next, custom, customNoteFields, customNoteScope, musicPrompt }, now);
+      clearedMusicPrompts = clearedMusicPrompts.filter(text => Object.values(custom).includes(text));
+      const updated = updateMusic({ ...state, phase, selections: next, custom, customNoteFields, customNoteScope, musicPrompt, clearedMusicPrompts }, now);
       return preferredHouse(updated) === preferredHouse(state) ? updated : { ...updated, position: null };
     }
     case 'step': return { ...state, phase: 'choose', step: state.phase === 'reveal' ? prompts.length - 1 : Math.min(prompts.length - 1, Math.max(0, state.step + action.delta)) };
