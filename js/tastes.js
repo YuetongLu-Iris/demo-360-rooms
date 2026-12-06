@@ -5,7 +5,8 @@ import { option, prompts } from './prompts.js';
 import { dispatch, subscribe } from './sync.js';
 import { interpretTranscript } from './voice.js';
 import { sanitizePreference } from './custom.js';
-import { cameraYaw } from './state.js';
+import { cameraYaw, requestedTurntablePreview } from './state.js';
+import { monitorTurntablePlayback } from './turntable.js';
 
 const page = document.body.classList.contains('wall-page') ? 'wall'
   : document.body.classList.contains('panel-page') ? 'panel'
@@ -351,6 +352,7 @@ if (page === 'wall') {
   root.append(film, song, book, word);
   document.body.append(root);
   const audio = new Audio(); audio.loop = true; audio.volume = .5; window.tzAudio = audio;
+  const clearPlayback = monitorTurntablePlayback(audio);
   const shown = {};
   const frame = (host, t, eyebrow) => {
     const f = el('div', 'tz-frame'); f.append(el('small', '', eyebrow), el('h3', '', t.title || t.q));
@@ -373,9 +375,20 @@ if (page === 'wall') {
       song.replaceChildren(tag, disc);
     });
     // the song plays once the visitor puts the record on the turntable; it fades down for movie night
-    const playing = t.song?.preview && s.story?.playing && !s.music?.playing;
-    if (playing) { if (audio.dataset.src !== t.song.preview) { audio.dataset.src = t.song.preview; audio.src = t.song.preview; } if (audio.paused) audio.play().catch(() => {}); }
-    else if (!audio.paused) audio.pause();
+    const preview = requestedTurntablePreview(s);
+    if (preview) {
+      if (audio.dataset.src !== preview) {
+        clearPlayback();
+        audio.dataset.src = preview;
+        audio.src = preview;
+      }
+      if (audio.paused) audio.play().catch(() => {
+        if (audio.paused && audio.dataset.src === preview) clearPlayback();
+      });
+    } else {
+      if (!audio.paused) audio.pause();
+      clearPlayback();
+    }
     audio.volume = s.story?.movie ? .12 : .5;
     const w = t.word?.q || '';
     if (shown.word !== w) { shown.word = w; word.classList.remove('on'); if (w) { word.replaceChildren(document.createTextNode(w.charAt(0).toUpperCase() + w.slice(1) + '.'), el('small', '', 'This life is yours')); void word.offsetWidth; word.classList.add('on'); } }
@@ -1127,7 +1140,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   let starting = false;
   const startJourney = () => {
     stop(); starting = true;
-    dispatch({ type: 'reset' }); dispatch({ type: 'start' });
+    dispatch({ type: 'reset', keepWelcomeMusic: true }); dispatch({ type: 'start' });
     starting = false;
     stepNo = 0; journey();
   };

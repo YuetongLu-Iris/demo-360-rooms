@@ -1,7 +1,11 @@
+const playHouseFor = /\s+for\b/;
 const contextualGenre = (name, aliases) => new RegExp([
   `\\b(?:${aliases})\\b`,
   `^${name}$`,
-  `(?<=\\b(?:play|put on|listen to|music|song|genre|soundtrack|in the style of)[\\s:=]+(?:some\\s+)?)\\b${name}\\b`,
+  `(?<=\\b(?:put on|listen to|music|song|genre|soundtrack|in the style of)[\\s:=]+(?:some\\s+)?)\\b${name}\\b`,
+  name === 'house'
+    ? `(?<=(?<!\\b(?:a|an|the)\\s+)\\bplay\\s+)\\bhouse\\b(?!${playHouseFor.source})|(?<=\\bplay(?:\\s*[:=][\\s:=]*(?:some\\s+)?|\\s+some\\s+))\\bhouse\\b`
+    : `(?<=\\bplay[\\s:=]+(?:some\\s+)?)\\b${name}\\b`,
   `\\b${name}(?=(?:[ -]+style)?\\s+(?:music|song|genre|soundtrack|track)s?\\b)`,
 ].join('|'));
 
@@ -147,7 +151,7 @@ export function musicCues(prompt = '') {
     genres, voices: matches(text, instruments), moods: feelings,
     settings: settings.filter(([, pattern]) => pattern.test(text)),
     location: locations.find(([, , pattern]) => pattern.test(text)),
-    requested: text.match(/(?:^play\s+|\b(?:in the style of|(?:music|soundtrack) like|(?:genre|soundtrack|music|play)\s*[:=])\s*)(.+)/)?.[1],
+    requested: text.match(new RegExp(`(?:^play(?!\\s+house${playHouseFor.source})\\s+|\\b(?:in the style of|(?:music|soundtrack) like|(?:genre|soundtrack|music|play)\\s*[:=])\\s*)(.+)`))?.[1],
   };
 }
 

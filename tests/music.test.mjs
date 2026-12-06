@@ -28,6 +28,18 @@ test('starts from an older snapshot and changes the soundtrack for each preset w
   assert.deepEqual(reduce(started, { type: 'reset' }).music, music);
 });
 
+test('Begin preserves the welcome soundtrack and playback position but restarting a journey does not', () => {
+  const welcome = reduce(initialState(0), { type: 'custom', key: 'note', scope: 'city', text: 'play jazz' }, 50);
+  const playing = reduce(welcome, { type: 'music-play', seed: 7 }, 100);
+  const resetForBegin = { type: 'reset', keepWelcomeMusic: true };
+  const began = reduce(reduce(playing, resetForBegin, 200), { type: 'start' }, 200);
+  assert.equal(began.phase, 'choose');
+  assert.strictEqual(began.music, playing.music);
+  assert.equal(began.musicPrompt, 'play jazz');
+  assert.deepEqual(reduce(began, resetForBegin, 300), initialState(300));
+  assert.deepEqual(reduce(playing, { type: 'reset' }, 300), initialState(300));
+});
+
 test('uses recognized custom design settings but does not restart for furniture-only changes', () => {
   const started = reduce(initialState(), { type: 'music-play', seed: 1 }, 100);
   const describe = (state, text, now) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text }, now);
@@ -175,6 +187,21 @@ test('the last mention of a repeated genre determines style priority', () => {
   assert.match(direction.reason, /^Requested: lo-fi \+ jazz/);
 });
 
+test('play house noun phrases are saved as designs without requesting Deep House', () => {
+  const playing = reduce(initialState(), { type: 'music-play', seed: 7 });
+  for (const text of ['a play house for my kids', 'a play house', 'the play house', 'play house for my kids']) {
+    const updated = reduce(playing, { type: 'custom', key: 'note', scope: 'house', text });
+    assert.equal(updated.custom.house, text);
+    assert.equal(updated.custom.note, text);
+    assert.equal(updated.musicPrompt, null);
+    assert.equal(updated.music.track.direction.id, 'lofi');
+    assert.doesNotMatch(updated.music.track.direction.reason, /Closest fit|Requested:/);
+  }
+  const explicit = reduce(playing, { type: 'custom', key: 'note', scope: 'house', text: 'play house' });
+  assert.equal(explicit.musicPrompt, 'play house');
+  assert.equal(explicit.music.track.direction.id, 'house');
+});
+
 test('a sunset cue in a standalone genre request leaves the saved home and extras intact', () => {
   const describe = (state, text) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text });
   const home = describe(initialState(), 'a villa in Paris with 4 bedrooms and a dog');
@@ -183,6 +210,20 @@ test('a sunset cue in a standalone genre request leaves the saved home and extra
   assert.deepEqual(updated.custom, home.custom);
   assert.equal(updated.music.track.direction.id, 'bossa');
   assert.match(updated.music.track.direction.reason, /golden hour/);
+});
+
+test('explicit music commands leave the saved design and its room details intact', () => {
+  const describe = (state, text) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text });
+  const home = describe(initialState(), 'A glass villa in Kyoto with three bedrooms and a cat');
+  const playing = reduce(home, { type: 'music-play', seed: 7 });
+  for (const text of ['Play jazz throughout the room', 'Play jazz in the living room', 'Music: jazz in Paris']) {
+    const updated = describe(playing, text);
+    assert.deepEqual(updated.custom, home.custom);
+    assert.deepEqual(updated.customNoteFields, home.customNoteFields);
+    assert.equal(updated.customNoteScope, home.customNoteScope);
+    assert.equal(updated.musicPrompt, text);
+    assert.equal(updated.music.track.direction.id, 'swing');
+  }
 });
 
 test('a retro game room is saved as a design and can inspire chiptune', () => {

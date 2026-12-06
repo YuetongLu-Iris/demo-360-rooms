@@ -3,7 +3,9 @@ import { CUSTOM_LIMIT, interpretCustomPreferences, promptTags, samePreferences, 
 import { recommendMusic } from './music-director.js';
 import { option, prompts, rooms } from './prompts.js';
 import { dispatch, subscribe } from './sync.js';
+import { subscribeTurntablePlayback, turntableIsPlaying } from './turntable.js';
 import { createVoice } from './voice.js';
+import { enableAudio } from './wall-audio.js';
 
 const $ = id => document.getElementById(id);
 let state;
@@ -98,7 +100,13 @@ $('reset').onclick = () => {
 };
 $('pan').onclick = () => dispatch({ type: 'pan' });
 const musicSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-$('music-toggle').onclick = () => dispatch(state.music?.playing ? { type: 'music-stop' } : { type: 'music-play', seed: musicSeed() });
+$('music-toggle').onclick = () => {
+  if (state.music?.playing) dispatch({ type: 'music-stop' });
+  else {
+    enableAudio();
+    dispatch({ type: 'music-play', seed: musicSeed() });
+  }
+};
 $('music-regenerate').onclick = () => dispatch({ type: 'music-regenerate', seed: musicSeed() });
 
 const unavailable = () => {
@@ -135,18 +143,22 @@ if (voice) $('voice').onclick = () => {
 };
 else unavailable();
 
+function renderMusicStatus() {
+  const track = state?.music?.track;
+  const direction = track && (track.direction ?? recommendMusic(track.selections));
+  const label = !state?.music?.playing ? 'Ready to play' : turntableIsPlaying() ? 'Paused for the turntable' : 'Now playing';
+  const status = direction ? `${label}: ${direction.name} — ${direction.reason}` : '';
+  if ($('music-status').textContent !== status) $('music-status').textContent = status;
+}
+
+subscribeTurntablePlayback(renderMusicStatus);
 subscribe(next => {
   const previous = state;
   state = next;
   if (!previous || previous.music?.playing !== state.music?.playing) {
     $('music-toggle').textContent = state.music?.playing ? 'Stop Music' : 'Start Music';
   }
-  if (!previous || previous.music?.track !== state.music?.track || previous.music?.playing !== state.music?.playing) {
-    const track = state.music?.track;
-    const direction = track && (track.direction ?? recommendMusic(track.selections));
-    const status = direction ? `${state.music.playing ? 'Now playing' : 'Ready to play'}: ${direction.name} — ${direction.reason}` : '';
-    if ($('music-status').textContent !== status) $('music-status').textContent = status;
-  }
+  if (!previous || previous.music?.track !== state.music?.track || previous.music?.playing !== state.music?.playing) renderMusicStatus();
   if (!previous || previous.fixedAngle !== state.fixedAngle) updateControls(state);
   if (previous && previous.step === state.step && previous.phase === state.phase
     && previous.room === state.room && previous.autoPan === state.autoPan
