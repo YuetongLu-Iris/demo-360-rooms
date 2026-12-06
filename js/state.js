@@ -67,7 +67,8 @@ export function reduce(state, action, now = Date.now()) {
         const hasMusicCues = Boolean(cues.genres.length || cues.voices.length || cues.moods.length || cues.settings.length || cues.requested);
         const directMusic = cues.genres.length || cues.voices.length || cues.requested || /\b(?:music|soundtrack|playlist)\b/i.test(spec.text)
           || cues.moods.some(([pattern]) => spec.text.toLowerCase().match(pattern)?.[0] === spec.text.toLowerCase());
-        const musicOnly = hasMusicCues && directMusic && !spec.house && !spec.city && !spec.tone
+        const musicalSetting = spec.city.toLowerCase() === 'sunset' && /\bat sunset\b/i.test(spec.text);
+        const musicOnly = hasMusicCues && directMusic && !spec.house && (!spec.city || musicalSetting) && !spec.tone
           && !hasCustomExtras({ ...spec, props: spec.props.filter(prop => prop.id !== 'piano'
             || !cues.voices.some(voice => voice.id === 'piano' || voice.id === 'rhodes')) });
         if (musicOnly) {

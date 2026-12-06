@@ -151,6 +151,16 @@ test('the director reads individual custom fields as well as the shared note', (
   assert.ok(state.music.track.direction.mood.energy < 0);
 });
 
+test('a sunset cue in a standalone genre request leaves the saved home and extras intact', () => {
+  const describe = (state, text) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text });
+  const home = describe(initialState(), 'a villa in Paris with 4 bedrooms and a dog');
+  const playing = reduce(home, { type: 'music-play', seed: 7 });
+  const updated = describe(playing, 'bossa nova at sunset');
+  assert.deepEqual(updated.custom, home.custom);
+  assert.equal(updated.music.track.direction.id, 'bossa');
+  assert.match(updated.music.track.direction.reason, /golden hour/);
+});
+
 test('regenerates a different melody, sharing a deterministic track across displays', () => {
   const state = initialState();
   const first = reduce(state, { type: 'music-regenerate', seed: 17 });
