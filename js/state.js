@@ -16,7 +16,8 @@ export function cameraInputKey(state) {
 const boundPitch = value => Math.max(-.75, Math.min(.75, value));
 export function reduce(state, action, now = Date.now()) {
   const next = reduceAction(state, action, now);
-  if (action.type !== 'restore-story' && cinematicYawMode(state) && !cinematicYawMode(next) && next.panStart < now) {
+  const restoresRoomQuestion = action.type === 'restore-story' && next.phase === 'reveal';
+  if (!restoresRoomQuestion && cinematicYawMode(state) && !cinematicYawMode(next) && next.panStart < now) {
     return { ...next, panStart: now };
   }
   return next;

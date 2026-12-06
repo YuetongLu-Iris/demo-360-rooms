@@ -57,6 +57,32 @@ test('Back preserves live camera controls and playback until it removes the sele
   assert.equal(turntablePreview(beforeSong), undefined);
 });
 
+test('Back to city selection does not carry themed room time into Auto-Pan', () => {
+  const apply = (state, now, actions) => actions.reduce((s, action) => reduce(s, action, now), state);
+  const cityQuestion = reduce(initialState(0), { type: 'restart-story' }, 0);
+  const tokyo = apply(cityQuestion, 0, [
+    { type: 'dreamCity', value: 'tokyo' },
+    { type: 'select', selections: { city: 'tokyo', house: 'condo', tone: 'warm_oak' } },
+    { type: 'story', patch: { lights: false } },
+    { type: 'reveal' },
+    { type: 'aura', kind: 'lights', options: [{ id: 'lights', label: 'Turn on the lights' }] },
+    { type: 'turn', yaw: .25 },
+  ]);
+  const backTime = 60000;
+  assert.equal(cameraYaw(tokyo, backTime), .25);
+  const back = reduce(tokyo, { type: 'restore-story', checkpoint: cityQuestion }, backTime);
+  const kyotoTime = backTime + 1000;
+  const kyoto = apply(back, kyotoTime, [
+    { type: 'dreamCity', value: null },
+    { type: 'custom', key: 'city', text: 'Kyoto' },
+    { type: 'select', selections: { house: 'condo', tone: 'warm_oak' } },
+    { type: 'story', patch: { lights: false } },
+    { type: 'reveal' },
+  ]);
+  assert.equal(cameraYaw(back, backTime), .25);
+  assert.ok(Math.abs(cameraYaw(kyoto, kyotoTime) - .305) < 1e-9);
+});
+
 test('LAN clock keeps camera heading and the four-second nudge pause across ±60s skew', () => {
   let time = 100000;
   const clocks = [0, 60000, -60000].map(skew => {
