@@ -34,6 +34,7 @@ async function eventually(check, problem) {
   throw Error(problem);
 }
 const contexts = [];
+const closeContexts = () => Promise.all(contexts.splice(0).map(browserContextId => send('Target.disposeBrowserContext', { browserContextId })));
 async function page(surface, path, roomName = room, initScript) {
   const { browserContextId } = await send('Target.createBrowserContext');
   contexts.push(browserContextId);
@@ -164,8 +165,9 @@ async function standaloneSync() {
 
 try {
   await previewNarration();
+  await closeContexts();
   if (!process.argv.includes('--preview-only')) await standaloneSync();
 } finally {
-  await Promise.all(contexts.map(browserContextId => send('Target.disposeBrowserContext', { browserContextId })));
+  await closeContexts();
   socket.close();
 }
