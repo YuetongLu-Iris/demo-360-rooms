@@ -1,19 +1,27 @@
 import * as THREE from './vendor/three.module.js';
+import { RGBELoader } from './vendor/addons/loaders/RGBELoader.js';
+import { EffectComposer } from './vendor/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from './vendor/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from './vendor/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from './vendor/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from './vendor/addons/postprocessing/OutputPass.js';
 
 // ============================================================================
 // Scene, Camera & Renderer Setup (resizes cleanly to 100vw x 100vh & 4:1 wall)
 // ============================================================================
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 4096 / window.innerWidth));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x1f1d28, 0.012);
+let composer = null;
 
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 160);
 camera.rotation.order = 'YXZ';
@@ -26,80 +34,16 @@ function onResize() {
   // Keep vertical FOV comfortable even on ultra-wide 4:1 (8640x2160) walls
   camera.fov = aspect > 2.6 ? 54 : 68;
   camera.updateProjectionMatrix();
+  const pixelRatio = Math.min(window.devicePixelRatio, 4096 / w);
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h);
+  if (composer) {
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(w, h);
+  }
 }
 window.addEventListener('resize', onResize);
 onResize();
-
-// ============================================================================
-// Procedural Canvas Textures (CC0 / zero external network dependencies)
-// ============================================================================
-function makeWoodTexture(baseHex, plankHex, grainHex) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-
-  const plankH = 64;
-  for (let row = 0; row < 8; row++) {
-    const y = row * plankH;
-    ctx.fillStyle = row % 2 === 0 ? baseHex : plankHex;
-    ctx.fillRect(0, y, 512, plankH - 2);
-
-    ctx.strokeStyle = grainHex;
-    ctx.lineWidth = 1;
-    for (let g = 0; g < 16; g++) {
-      ctx.globalAlpha = 0.16;
-      ctx.beginPath();
-      const gy = y + (g + 0.5) * (plankH / 16);
-      ctx.moveTo(0, gy);
-      ctx.bezierCurveTo(170, gy + Math.sin(row + g) * 3, 340, gy - Math.cos(row + g) * 3, 512, gy);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 0.45;
-    ctx.fillStyle = '#1b140d';
-    ctx.fillRect(0, y + plankH - 2, 512, 2);
-    const seamX = ((row * 173) % 420) + 40;
-    ctx.fillRect(seamX, y, 2, plankH);
-  }
-  ctx.globalAlpha = 1;
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(9, 4);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeRugTexture(bg, accent, stripe) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 512);
-
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(22, 22, 468, 468);
-
-  ctx.strokeStyle = stripe;
-  ctx.lineWidth = 3;
-  for (let i = 48; i < 470; i += 28) {
-    ctx.globalAlpha = 0.25;
-    ctx.beginPath();
-    ctx.moveTo(34, i);
-    ctx.lineTo(478, i);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 function makeArtTexture(bg, c1, c2, c3) {
   const c = document.createElement('canvas');
@@ -171,51 +115,96 @@ function makeSkyTexture(topColor, midColor, horizonColor) {
   return tex;
 }
 
+function configureTexture(texture, repeatX, repeatY, isColorMap = false) {
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (isColorMap) texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+async function loadMaterialMaps(id, repeatX, repeatY) {
+  const loader = new THREE.TextureLoader();
+  const base = `./assets/textures/${id}/${id}`;
+  const [map, normalMap, roughnessMap] = await Promise.all([
+    loader.loadAsync(`${base}_diff_1k.jpg`),
+    loader.loadAsync(`${base}_nor_gl_1k.jpg`),
+    loader.loadAsync(`${base}_rough_1k.jpg`),
+  ]);
+  return {
+    map: configureTexture(map, repeatX, repeatY, true),
+    normalMap: configureTexture(normalMap, repeatX, repeatY),
+    roughnessMap: configureTexture(roughnessMap, repeatX, repeatY),
+  };
+}
+
+const [floorMaps, furnitureMaps, plasterMaps, linenMaps, boucleMaps, rugMaps, marbleMaps, hdrTexture] = await Promise.all([
+  loadMaterialMaps('laminate_floor_02', 16, 8),
+  loadMaterialMaps('oak_veneer_01', 1, 1),
+  loadMaterialMaps('plastered_wall', 7, 2),
+  loadMaterialMaps('rough_linen', 1.4, 1.4),
+  loadMaterialMaps('curly_teddy_natural', 1.4, 1.4),
+  loadMaterialMaps('poly_wool_herringbone', 3, 3),
+  loadMaterialMaps('marble_01', 2, 2),
+  new RGBELoader().loadAsync('./assets/textures/lebombo/lebombo_1k.hdr'),
+]);
+
+hdrTexture.mapping = THREE.EquirectangularReflectionMapping;
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+pmremGenerator.compileEquirectangularShader();
+scene.environment = pmremGenerator.fromEquirectangular(hdrTexture).texture;
+hdrTexture.dispose();
+pmremGenerator.dispose();
+
 // ============================================================================
 // Shared Materials (Updated dynamically by Style Prompts)
 // ============================================================================
 const floorMat = new THREE.MeshStandardMaterial({
-  map: makeWoodTexture('#a77b52', '#976c45', '#684529'),
-  roughness: 0.55,
-  metalness: 0.05,
+  ...floorMaps,
+  color: 0xffffff,
+  roughness: 0.68,
 });
 
 const wallMat = new THREE.MeshStandardMaterial({
+  ...plasterMaps,
   color: 0xece6dc,
-  roughness: 0.88,
-  metalness: 0.02,
+  roughness: 0.92,
 });
 
 const accentWallMat = new THREE.MeshStandardMaterial({
+  ...plasterMaps,
   color: 0xd9cbb8,
-  roughness: 0.82,
-  metalness: 0.03,
+  roughness: 0.92,
 });
 
 const ceilingMat = new THREE.MeshStandardMaterial({
+  ...plasterMaps,
   color: 0xf4f1ec,
   roughness: 0.92,
 });
 
 const woodFurnitureMat = new THREE.MeshStandardMaterial({
+  ...furnitureMaps,
   color: 0x6f4b2f,
-  roughness: 0.5,
-  metalness: 0.05,
+  roughness: 0.62,
 });
 
 const sofaFabricMat = new THREE.MeshStandardMaterial({
+  ...linenMaps,
   color: 0xd8cfc2,
-  roughness: 0.9,
+  roughness: 0.94,
 });
 
 const accentFabricMat = new THREE.MeshStandardMaterial({
+  ...boucleMaps,
   color: 0xb96846,
-  roughness: 0.85,
+  roughness: 0.96,
 });
 
 const beddingMat = new THREE.MeshStandardMaterial({
-  color: 0xf0ece6,
-  roughness: 0.88,
+  ...linenMaps,
+  color: 0xffe6c6,
+  roughness: 0.94,
 });
 
 const metalMat = new THREE.MeshStandardMaterial({
@@ -231,9 +220,9 @@ const brassMat = new THREE.MeshStandardMaterial({
 });
 
 const stoneMat = new THREE.MeshStandardMaterial({
+  ...marbleMaps,
   color: 0xe7e5e0,
-  roughness: 0.28,
-  metalness: 0.08,
+  roughness: 0.34,
 });
 
 const glassMat = new THREE.MeshPhysicalMaterial({
@@ -245,13 +234,15 @@ const glassMat = new THREE.MeshPhysicalMaterial({
 });
 
 const livingRugMat = new THREE.MeshStandardMaterial({
-  map: makeRugTexture('#ddd3c4', '#b89f80', '#9f8364'),
-  roughness: 0.95,
+  ...rugMaps,
+  color: 0xd8cbbc,
+  roughness: 0.98,
 });
 
 const bedroomRugMat = new THREE.MeshStandardMaterial({
-  map: makeRugTexture('#d5d1ca', '#a7a095', '#877f75'),
-  roughness: 0.95,
+  ...rugMaps,
+  color: 0xcfc9be,
+  roughness: 0.98,
 });
 
 const lampShadeMat = new THREE.MeshStandardMaterial({
@@ -281,21 +272,70 @@ sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
 const roomLights = [];
-function addRoomLight(x, y, z, color, intensity, distance = 11) {
-  const light = new THREE.PointLight(color, intensity, distance, 1.5);
+function addRoomLight(x, y, z, color, scale, distance = 11) {
+  const light = new THREE.PointLight(color, 2 * scale, distance, 1.5);
   light.position.set(x, y, z);
   scene.add(light);
-  roomLights.push(light);
+  roomLights.push({ light, scale });
   return light;
 }
 
 // Interior practical lights
-addRoomLight(-2.6, 2.05, 1.6, 0xffd093, 2.2);   // Living floor lamp
-addRoomLight(0.0, 3.1, 0.2, 0xfff0dd, 1.4);     // Living ceiling soft
-addRoomLight(-11.0, 1.15, 3.1, 0xffc785, 1.7);  // Bedroom nightstand L
-addRoomLight(-7.8, 1.15, 3.1, 0xffc785, 1.7);   // Bedroom nightstand R
-addRoomLight(8.6, 2.35, -1.2, 0xffd7a3, 2.4);   // Dining pendant
-addRoomLight(9.2, 2.9, 2.4, 0xfff2e0, 1.4);     // Kitchen task light
+addRoomLight(-2.6, 2.05, 1.6, 0xffd093, 1.1);   // Living floor lamp
+addRoomLight(0.0, 3.1, 0.2, 0xfff0dd, 0.7);     // Living ceiling soft
+addRoomLight(-11.0, 1.15, 3.1, 0xffc785, 0.85); // Bedroom nightstand L
+addRoomLight(-7.8, 1.15, 3.1, 0xffc785, 0.85);  // Bedroom nightstand R
+addRoomLight(8.6, 2.35, -1.2, 0xffd7a3, 1.2);   // Dining pendant
+addRoomLight(9.2, 2.9, 2.4, 0xfff2e0, 0.7);     // Kitchen task light
+
+const downlights = [];
+const downlightMat = new THREE.MeshStandardMaterial({
+  color: 0xffedcf,
+  emissive: 0xffd18a,
+  emissiveIntensity: 1.3,
+  roughness: 0.4,
+});
+
+function addDownlight(x, z) {
+  const fixture = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.024, 24), downlightMat);
+  fixture.position.set(x, 3.585, z);
+  scene.add(fixture);
+
+  const target = new THREE.Object3D();
+  target.position.set(x, 0, z);
+  scene.add(target);
+  const light = new THREE.SpotLight(0xffd39a, 1.5, 7, Math.PI / 5, 0.82, 2);
+  light.position.set(x, 3.57, z);
+  light.target = target;
+  light.castShadow = false;
+  scene.add(light);
+  downlights.push({ light, scale: 0.75 });
+}
+
+for (const x of [-11, -8.5, -6, -3, 0, 3, 6, 8.5, 11]) {
+  addDownlight(x, -1.8);
+}
+
+const ledStripMat = new THREE.MeshStandardMaterial({
+  color: 0xffd8aa,
+  emissive: 0xffb35e,
+  emissiveIntensity: 1.05,
+  roughness: 0.55,
+});
+function addLedStrip(x, length, y, z) {
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(length, 0.025, 0.035), ledStripMat);
+  strip.position.set(x, y, z);
+  strip.castShadow = false;
+  strip.receiveShadow = false;
+  scene.add(strip);
+}
+
+for (const [x, length] of [[-9, 7.3], [0, 9.3], [9, 7.3]]) {
+  addLedStrip(x, length, 3.585, -3.94);
+  addRoomLight(x, 3.35, -3.25, 0xffc27b, 0.42, 6);
+}
+addLedStrip(9.4, 4.1, 1.99, 3.66);
+addRoomLight(9.4, 1.8, 3.25, 0xffc27b, 0.24, 3.5);
 
 // ============================================================================
 // 360° Sky Dome + Stylized City Skyline Outside the Panoramic Windows
@@ -548,7 +588,7 @@ addBox(bedroomGroup, 0.04, 1.9, 0.03, -12.29, 1.2, 0.44, brassMat);
 addBox(bedroomGroup, 0.5, 0.78, 1.4, -12.66, 0.42, -1.8, woodFurnitureMat);
 const mirror = new THREE.Mesh(
   new THREE.CylinderGeometry(0.46, 0.46, 0.04, 28),
-  new THREE.MeshStandardMaterial({ color: 0xdce4ee, roughness: 0.06, metalness: 0.94 })
+  new THREE.MeshStandardMaterial({ color: 0xdce4ee, roughness: 0.18, metalness: 0.12 })
 );
 mirror.rotation.z = Math.PI / 2;
 mirror.position.set(-12.95, 1.55, -1.8);
@@ -643,47 +683,47 @@ const LIGHT_PRESETS = {
   golden: {
     name: 'Golden Hour',
     sky: ['#212a4a', '#7c5368', '#f0a067'],
-    fog: 0x261f29,
-    hemiSky: 0xffe6c7, hemiGround: 0x3b3545, hemiInt: 0.72,
-    sunColor: 0xffcb91, sunInt: 1.85, sunPos: [10, 12, -20],
-    lampInt: 2.0, winEmissive: 0.55, exposure: 1.08,
+    fog: 0x51444b,
+    hemiSky: 0xffe6c7, hemiGround: 0x5e534b, hemiInt: 0.72,
+    sunColor: 0xffcb91, sunInt: 1.65, sunPos: [10, 12, -20],
+    lampInt: 2.0, winEmissive: 0.55, exposure: 0.98,
   },
   midnight: {
     name: 'Midnight City',
     sky: ['#070b18', '#121b33', '#233154'],
-    fog: 0x0d1220,
-    hemiSky: 0x6b82b8, hemiGround: 0x1a1a28, hemiInt: 0.38,
-    sunColor: 0x8ea8e6, sunInt: 0.55, sunPos: [-12, 16, -22],
-    lampInt: 3.1, winEmissive: 1.2, exposure: 0.96,
+    fog: 0x354258,
+    hemiSky: 0x6b82b8, hemiGround: 0x292b38, hemiInt: 0.42,
+    sunColor: 0x8ea8e6, sunInt: 0.5, sunPos: [-12, 16, -22],
+    lampInt: 3.1, winEmissive: 1.2, exposure: 0.9,
   },
   morning: {
     name: 'Morning Sun',
     sky: ['#3e7cb8', '#8ec0e4', '#f7e6ce'],
     fog: 0xcbd8e4,
-    hemiSky: 0xffffff, hemiGround: 0x7b756b, hemiInt: 0.95,
-    sunColor: 0xfff5e4, sunInt: 2.35, sunPos: [16, 18, -16],
-    lampInt: 0.85, winEmissive: 0.12, exposure: 1.15,
+    hemiSky: 0xffffff, hemiGround: 0x7b756b, hemiInt: 0.82,
+    sunColor: 0xfff5e4, sunInt: 2.1, sunPos: [16, 18, -16],
+    lampInt: 0.85, winEmissive: 0.12, exposure: 1.02,
   },
 };
 
 const STYLE_PRESETS = {
   oak: {
     name: 'Warm Oak',
-    wood: ['#a77b52', '#976c45', '#684529'],
+    wood: ['#dfb47e', '#c99b68', '#8d6947'],
     wall: 0xece6dc, accentWall: 0xd9cbb8,
-    furniture: 0x6f4b2f, sofa: 0xd8cfc2, accent: 0xb96846,
+    furniture: 0xb18a62, sofa: 0xffe9c8, accent: 0xb96846,
   },
   zen: {
     name: 'Minimalist Zen',
-    wood: ['#c9b497', '#bda687', '#8f795e'],
+    wood: ['#e8d5b8', '#d7c3a5', '#aa9577'],
     wall: 0xf2f0eb, accentWall: 0xe3dfd7,
-    furniture: 0x9c8265, sofa: 0xe6e2da, accent: 0x5c7566,
+    furniture: 0xc5aa87, sofa: 0xfff4df, accent: 0x5c7566,
   },
   velvet: {
     name: 'Velvet Lounge',
-    wood: ['#543a2a', '#483022', '#2c1c12'],
+    wood: ['#76543f', '#654632', '#3d2a1e'],
     wall: 0xd9d3cc, accentWall: 0x454c5c,
-    furniture: 0x3b2a20, sofa: 0x3b4d5e, accent: 0xc27b4b,
+    furniture: 0x59402e, sofa: 0x3b4d5e, accent: 0xc27b4b,
   },
 };
 
@@ -709,9 +749,14 @@ function applyLightPreset(key) {
   sunLight.position.set(...p.sunPos);
 
   buildingMat.emissiveIntensity = p.winEmissive;
-  lampShadeMat.emissiveIntensity = p.lampInt * 0.42;
-  roomLights.forEach((l, i) => {
-    l.intensity = i === 1 || i === 5 ? p.lampInt * 0.65 : p.lampInt;
+  lampShadeMat.emissiveIntensity = p.lampInt * 0.58;
+  downlightMat.emissiveIntensity = p.lampInt * 0.65;
+  ledStripMat.emissiveIntensity = p.lampInt * 0.82;
+  roomLights.forEach(({ light, scale }) => {
+    light.intensity = p.lampInt * scale;
+  });
+  downlights.forEach(({ light, scale }) => {
+    light.intensity = p.lampInt * scale;
   });
   renderer.toneMappingExposure = p.exposure;
   updatePromptSummary();
@@ -722,10 +767,7 @@ function applyStylePreset(key) {
   if (!p) return;
   currentStyleKey = key;
 
-  if (floorMat.map) floorMat.map.dispose();
-  floorMat.map = makeWoodTexture(...p.wood);
-  floorMat.needsUpdate = true;
-
+  floorMat.color.set(p.wood[0]);
   wallMat.color.setHex(p.wall);
   accentWallMat.color.setHex(p.accentWall);
   woodFurnitureMat.color.setHex(p.furniture);
@@ -1117,9 +1159,51 @@ function animate(now) {
   headingDirEl.textContent = dirs[Math.round(deg / 45) % 8];
 
   drawMinimap();
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 applyLightPreset('golden');
 applyStylePreset('oak');
+const startupParams = new URLSearchParams(window.location.search);
+const startupStyle = startupParams.get('style');
+const startupLight = startupParams.get('light');
+const startupRoom = startupParams.get('room');
+if (startupStyle && STYLE_PRESETS[startupStyle]) {
+  applyStylePreset(startupStyle);
+  setActiveChip('style', startupStyle);
+}
+if (startupLight && LIGHT_PRESETS[startupLight]) {
+  applyLightPreset(startupLight);
+  setActiveChip('light', startupLight);
+}
+if (startupRoom && ROOM_PRESETS[startupRoom]) {
+  teleportToRoom(startupRoom);
+  setActiveChip('room', startupRoom);
+}
+
+scene.traverse((object) => {
+  if (!object.isMesh) return;
+  const materials = Array.isArray(object.material) ? object.material : [object.material];
+  materials.forEach((material) => {
+    if (material && material.envMapIntensity !== undefined) material.envMapIntensity = 0.48;
+  });
+});
+
+composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const gtaoPass = new GTAOPass(
+  scene,
+  camera,
+  window.innerWidth,
+  window.innerHeight,
+  undefined,
+  { radius: 0.32, distanceExponent: 1.2, thickness: 0.12, distanceFallOff: 1, scale: 0.7, samples: 8 },
+  { radius: 4, rings: 2, samples: 8 },
+);
+gtaoPass.output = GTAOPass.OUTPUT.Default;
+gtaoPass.blendIntensity = 0.24;
+composer.addPass(gtaoPass);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.14, 0.35, 0.92));
+composer.addPass(new OutputPass());
+onResize();
 requestAnimationFrame(animate);
