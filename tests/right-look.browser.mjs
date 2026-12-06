@@ -60,7 +60,8 @@ async function page(browserContextId, path, room, mqtt) {
 }
 
 async function exercise(mode) {
-  const preview = mode === 'Venue Preview';
+  const turntable = mode === 'Turntable';
+  const preview = mode === 'Venue Preview' || turntable;
   const mqtt = mode === 'MQTT';
   const room = 'look-test-' + crypto.randomUUID();
   const panelContext = await context();
@@ -95,6 +96,51 @@ async function exercise(mode) {
     })()`, wallFrame), 'guided room not visible');
 
     const sample = '({ yaw: dreamRoom.camera.rotation.y, pitch: dreamRoom.camera.rotation.x, target: dreamRoom.want.yaw, state: lookTestState.yaw, asking: lookTestState.auraQ?.options.length > 0 && !lookTestState.auraQ.chosen })';
+    if (turntable) {
+      const apply = async (action, condition) => {
+        await panel.evalJS(`lookTestDispatch(${JSON.stringify(action)})`, panelFrame);
+        await eventually(() => wall.evalJS(`({ ok: ${condition} })`, wallFrame), 'wall did not receive turntable state');
+      };
+      const settled = () => eventually(async () => {
+        const { yaw, target } = await wall.evalJS(sample, wallFrame);
+        return { ok: Math.abs(yaw - target) < .08, yaw, target };
+      }, 'camera did not return to the shared Look heading');
+      await apply({ type: 'aura', text: '' }, '!lookTestState.auraQ');
+      await apply({ type: 'fixed-angle' }, 'lookTestState.fixedAngle');
+      await apply({ type: 'turn', yaw: -1 }, 'lookTestState.yaw < -.9');
+      await settled();
+      await apply({ type: 'taste', kind: 'song', value: { title: 'Test record', preview: 'data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA==' } }, "lookTestState.tastes?.song?.title === 'Test record'");
+      await eventually(async () => {
+        const { yaw, target } = await wall.evalJS(sample, wallFrame);
+        return { ok: Math.abs(yaw - target) > .2, yaw, target };
+      }, 'camera did not aim when the new song arrived');
+      await settled();
+      await apply({ type: 'story', patch: { playing: true } }, 'lookTestState.story?.playing');
+      await eventually(async () => {
+        const { yaw, target } = await wall.evalJS(sample, wallFrame);
+        return { ok: Math.abs(yaw - target) > .2, yaw, target };
+      }, 'camera did not aim when Play it placed the record');
+      await settled();
+      await panel.evalJS("document.querySelector('.tz-song-toggle').click()", panelFrame);
+      await eventually(() => wall.evalJS('({ ok: lookTestState.story?.playing === false })', wallFrame), 'Stop song did not reach the wall');
+      await wall.evalJS('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))', wallFrame);
+      await panel.evalJS("document.querySelector('.tz-song-toggle').click()", panelFrame);
+      await eventually(() => wall.evalJS('({ ok: lookTestState.story?.playing === true })', wallFrame), 'Start song did not reach the wall');
+      const heading = await wall.evalJS('dreamRoom.want.yaw', wallFrame);
+      await panel.evalJS("lookTestDispatch({ type: 'turn', yaw: -.45 })", panelFrame);
+      const after = await wall.evalJS(`(async () => {
+        const start = performance.now();
+        do {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const { yaw, target } = ${sample};
+          if (target < ${heading - .35} && yaw < ${heading - .10}) return { yaw, target, ms: performance.now() - start };
+        } while (performance.now() - start < 2500);
+        return { yaw: dreamRoom.camera.rotation.y, target: dreamRoom.want.yaw };
+      })()`, wallFrame);
+      assert.ok(after.ms < 2500, 'Start song interrupted Look: ' + JSON.stringify(after));
+      console.log('Turntable: Play it aimed at the record; Start song kept Look responsive');
+      return;
+    }
     for (const [name, dx, dy, axis] of [['up', 0, -28, 'pitch'], ['down', 0, 28, 'pitch'], ['right', 48, 0, 'yaw'], ['left', -48, 0, 'yaw']]) {
       const before = await wall.evalJS(sample, wallFrame);
       const beforePanel = await panel.evalJS('lookTestState.' + axis, panelFrame);
@@ -132,7 +178,7 @@ async function exercise(mode) {
 }
 
 try {
-  for (const mode of process.argv.length > 2 ? process.argv.slice(2) : ['Venue Preview', 'BroadcastChannel', 'MQTT']) {
+  for (const mode of process.argv.length > 2 ? process.argv.slice(2) : ['Venue Preview', 'BroadcastChannel', 'MQTT', 'Turntable']) {
     await exercise(mode);
   }
 } finally { socket.close(); }

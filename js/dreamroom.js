@@ -518,9 +518,9 @@ function storyStep(t, dt) {
   sparkle = Math.max(0, sparkle - dt * .5);
   fairyK = (has && st.lights === false ? 0 : 1) * (.25 + .75 * Math.max(roomK, st.movie ? .6 : 0)) * ((!has || st.star) ? 1.2 : .9) * (1 + sparkle * .9);
   // the record goes on the turntable when the visitor presses Play it
-  const lab = slots.label?.mesh; if (lab) lab.visible = !has || Boolean(st.playing);
-  if (has && st.playing && !storyApplied.playing && lab) { storyApplied.playing = true; focusOn(slots.label.parent, 3000); }
-  if (has && !st.playing) storyApplied.playing = false;
+  const lab = slots.label?.mesh, recordPlaced = typeof st.playing === 'boolean';
+  if (lab) lab.visible = !has || recordPlaced;
+  if (recordPlaced && lab && storyApplied.record !== lab) { storyApplied.record = lab; focusOn(slots.label.parent, 3000); }
   if (has && !st.star) storyApplied.star = false;
   if (popcorn) popcorn.visible = Boolean(st.popcorn);
   if (reading) { const on = Boolean(st.reading); reading.cup.visible = on; reading.light.intensity += ((on ? 5 : 0) - reading.light.intensity) * Math.min(1, dt * 3); reading.shadeM.emissiveIntensity = reading.light.intensity / 5 * 1.1; }
@@ -597,6 +597,7 @@ function placeTaste(kind, t) {
   const key = t ? JSON.stringify(t) : '';
   if (shownTaste[kind] === key || !home) return; shownTaste[kind] = key;
   for (const m of tasteMeshes[kind] || []) m.parent?.remove(m); tasteMeshes[kind] = [];
+  if (kind === 'song') slots.label.mesh = null;
   if (kind === 'film' && proj) proj.want = 0;
   if (!t) return;
   loadArt(t, tex => {
