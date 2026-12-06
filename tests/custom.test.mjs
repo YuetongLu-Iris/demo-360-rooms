@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isEditingText } from '../js/controls.js';
 import { CUSTOM_LIMIT, interpretCustomPreferences, parseDreamPrompt, promptTags, suiteLabel } from '../js/custom.js';
-import { customFeatures, generatedPlan, petPositions } from '../js/layout.js';
+import { customFeatures, generatedPlan, petPositions, roomCenter } from '../js/layout.js';
 import { initialState, reduce } from '../js/state.js';
 import { interpretTranscript } from '../js/voice.js';
 
@@ -61,6 +61,14 @@ test('a studio for work gets a floor plan zone and a desk', () => {
   const spec = parseDreamPrompt('I really want a studio for work');
   assert.equal(generatedPlan('single_family', spec).main.bedroom, 'Work Studio');
   assert.equal(customFeatures('single_family', spec)[0].id, 'desk');
+});
+
+test('0003: the Work Studio jump targets the west room even when five bedrooms are requested', () => {
+  const design = interpretCustomPreferences(apply('Work studio with 5 bedrooms'));
+  const plan = generatedPlan(design.house.id, design.spec);
+  assert.equal(plan.main.bedroom, 'Work Studio');
+  assert.deepEqual(plan.rooms.map(r => r.label), ['Bed 1', 'Bed 2', 'Bed 3', 'Bed 4', 'Bed 5']);
+  assert.equal(customFeatures(design.house.id, design.spec).find(prop => prop.id === 'desk').x, roomCenter(design.house.id, 'bedroom'));
 });
 
 test('the floor plan lays out all requested bedrooms, bathrooms, and specialty rooms', () => {

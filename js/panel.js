@@ -168,9 +168,14 @@ subscribe(next => {
     chip.textContent = chip.title = tag;
     return chip;
   }));
-  $('studio-jump').hidden = !spec.rooms.some(r => r.id === 'studio');
+  const studio = spec.rooms.some(r => r.id === 'studio');
+  $('studio-jump').hidden = !studio;
+  $('studio-jump').setAttribute('aria-pressed', String(state.room === 'bedroom'));
   for (const el of $('options').children) el.setAttribute('aria-pressed', String(!preferences[p.key] && el.dataset.id === state.selections[p.key]));
-  for (const el of $('room-buttons').children) el.setAttribute('aria-pressed', String(el.dataset.room === state.room));
+  for (const el of $('room-buttons').children) {
+    el.hidden = el.dataset.room === 'bedroom' && studio;
+    el.setAttribute('aria-pressed', String(el.dataset.room === state.room));
+  }
   $('previous').disabled = state.step === 0 && !revealed;
   $('next').disabled = state.step === prompts.length - 1;
   $('build').textContent = revealed ? 'Generate New' : 'Build My Room';

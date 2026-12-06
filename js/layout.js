@@ -31,12 +31,12 @@ export function generatedPlan(house, spec) {
   const studio = spec.rooms.some(room => room.id === 'studio');
   const main = {
     living: 'Living Room', kitchen: 'Kitchen',
-    bedroom: spec.bedrooms > 0 ? 'Bed 1' : studio ? 'Work Studio' : spec.bedrooms === 0 ? 'Flex Room' : 'Bedroom',
+    bedroom: studio ? 'Work Studio' : spec.bedrooms > 0 ? 'Bed 1' : spec.bedrooms === 0 ? 'Flex Room' : 'Bedroom',
   };
   const extras = [];
-  for (let i = 2; i <= spec.bedrooms; i++) extras.push({ id: 'bed', label: `Bed ${i}` });
+  for (let i = studio ? 1 : 2; i <= spec.bedrooms; i++) extras.push({ id: 'bed', label: `Bed ${i}` });
   for (let i = 1; i <= spec.bathrooms; i++) extras.push({ id: 'bath', label: `Bath ${i}` });
-  extras.push(...spec.rooms.filter(({ id }) => !['living', 'kitchen'].includes(id) && !(id === 'studio' && main.bedroom === 'Work Studio')));
+  extras.push(...spec.rooms.filter(({ id }) => !['living', 'kitchen', 'studio'].includes(id)));
   const columns = Math.min(5, extras.length);
   const rowHeight = 2.65;
   const roomWidth = width / Math.max(1, columns);
