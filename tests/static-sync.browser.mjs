@@ -34,7 +34,7 @@ async function eventually(check, problem) {
   throw Error(problem);
 }
 const contexts = [];
-async function page(surface, path) {
+async function page(surface, path, roomName = room, initScript) {
   const { browserContextId } = await send('Target.createBrowserContext');
   contexts.push(browserContextId);
   const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -47,7 +47,14 @@ async function page(surface, path) {
   };
   await call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
-  await call('Page.navigate', { url: new URL(`./?surface=${surface}&room=${room}`, host).href });
+  if (initScript) {
+    await call('Page.enable');
+    await call('Page.addScriptToEvaluateOnNewDocument', { source: initScript });
+  }
+  const url = new URL('./', host);
+  url.searchParams.set('room', roomName);
+  if (surface) url.searchParams.set('surface', surface);
+  await call('Page.navigate', { url: url.href });
   await eventually(() => evalJS(`location.pathname.endsWith('/${path}') && document.readyState === 'complete'`), 'wrong surface');
   await evalJS(`(async () => {
     window.sample = [];
@@ -56,7 +63,58 @@ async function page(surface, path) {
   return { call, evalJS };
 }
 
-try {
+async function previewNarration() {
+  const previewRoom = room + '-preview';
+  const preview = await page(null, '', previewRoom, `
+    window.auraCitySpeech = [];
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {
+      constructor(text) { this.text = text; }
+    } });
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ name: 'Samantha', lang: 'en-US' }],
+      speak(utterance) {
+        const line = { text: utterance.text, active: navigator.userActivation.hasBeenActive };
+        auraCitySpeech.push(line);
+        setTimeout(() => {
+          if (line.canceled) return;
+          utterance.onstart?.();
+          utterance.onend?.();
+          line.ended = true;
+        }, 100);
+      },
+      cancel() { if (auraCitySpeech.at(-1) && !auraCitySpeech.at(-1).ended) auraCitySpeech.at(-1).canceled = true; },
+    } });
+  `);
+  const panel = "document.querySelector('.preview-panel')?.contentWindow";
+  await preview.call('Page.bringToFront');
+  await eventually(() => preview.evalJS(`Array.isArray(${panel}?.auraCitySpeech) && !!${panel}.document.querySelector('.tz-begin')`), 'preview Begin and speech probe not ready');
+  await preview.evalJS(`window.staticEcho = [];
+    window.previewChannel = new BroadcastChannel('dream-home-v1:${previewRoom}');
+    previewChannel.onmessage = ({ data }) => {
+      if (data?.kind === 'static-state') staticEcho.push(data.snapshot.state);
+    };`);
+  await eventually(() => preview.evalJS(`(async () => {
+    if (staticEcho.length) return true;
+    const { dispatch } = await ${panel}.eval("import('./js/sync.js')");
+    dispatch({ type: 'turn', yaw: 0 });
+    return false;
+  })()`), 'static preview relay not ready');
+  const point = await preview.evalJS(`(() => {
+    const frame = document.querySelector('.preview-panel');
+    const b = frame.contentDocument.querySelector('.tz-begin').getBoundingClientRect();
+    const f = frame.getBoundingClientRect();
+    return { x: f.x + b.x + b.width / 2, y: f.y + b.y + b.height / 2 };
+  })()`);
+  await preview.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await preview.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await eventually(() => preview.evalJS(`staticEcho.some(s => s.auraQ?.options?.some(o => o.id === 'paris'))
+    && ${panel}?.auraCitySpeech?.some(line => line.text === 'Where shall I take you?' && line.active && line.ended)
+    && !!${panel}.document.querySelector('.tz-answers [data-id=paris]')`),
+    'static preview canceled the city prompt instead of keeping the journey active');
+  console.log('Static venue preview: Begin kept the city question and its system-voice narration active');
+}
+
+async function standaloneSync() {
   const [panel, wall] = await Promise.all([page('panel', 'panel.html'), page('projector-wall', 'wall.html')]);
   const note = 'A villa in Kyoto with a piano';
   await panel.evalJS(`document.getElementById('custom-input').value = ${JSON.stringify(note)};
@@ -102,6 +160,11 @@ try {
   await eventually(() => late.evalJS(`sample.at(-1)?.phase === 'attract' && !sample.at(-1)?.custom.note`),
     'panel reset was not received by the late projector');
   console.log('Panel reset propagated to the late projector');
+}
+
+try {
+  await previewNarration();
+  if (!process.argv.includes('--preview-only')) await standaloneSync();
 } finally {
   await Promise.all(contexts.map(browserContextId => send('Target.disposeBrowserContext', { browserContextId })));
   socket.close();

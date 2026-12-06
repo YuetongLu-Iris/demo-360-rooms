@@ -7,7 +7,7 @@ import { interpretTranscript } from './voice.js';
 import { sanitizePreference } from './custom.js';
 import { dreamRoomCity } from './dreamspace.js';
 import { cameraYaw } from './state.js';
-import { auraClip, auraLines } from './narration.js';
+import { auraLines, createAuraNarrator } from './narration.js';
 import { canSkipStoryQuestion } from './story.js';
 import { createTurntablePlayer, turntableControlLabel, turntablePreview } from './turntable.js';
 
@@ -824,7 +824,6 @@ if (page === 'panel') {
   ];
   const DRINKS = [{ id: 'coffee', label: 'Coffee' }, { id: 'matcha', label: 'Matcha' }, { id: 'tea', label: 'Tea' }, { id: 'water', label: 'Water' }];
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const synth = window.speechSynthesis;
   const button = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; return b; };
 
   const pcss = el('style');
@@ -906,34 +905,16 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   };
 
   /* ----- speech out ----- */
-  let voice = null;
-  const pickVoice = () => {
-    const vs = synth?.getVoices?.() || [];
-    voice = ['Samantha', 'Ava', 'Google US English'].map(n => vs.find(v => v.name.includes(n))).find(Boolean) || vs.find(v => v.lang === 'en-US') || null;
-  };
-  if (synth) { pickVoice(); synth.addEventListener?.('voiceschanged', pickVoice); }
-  const narration = new Audio();
-  let stopLine = () => {};
-  const cancelSpeech = () => { stopLine(); narration.pause(); synth?.cancel(); orb.classList.remove('speaking'); };
+  const narration = createAuraNarrator(window.speechSynthesis, window.SpeechSynthesisUtterance, new Audio());
+  const cancelSpeech = () => { narration.cancel(); orb.classList.remove('speaking'); };
   let session = 0;
   const speak = (text, then) => {
-    cancelSpeech();
-    const id = session; let finished = false, timer;
-    const cleanup = () => { finished = true; clearTimeout(timer); narration.onended = narration.onerror = null; };
-    stopLine = cleanup;
-    const done = () => { if (finished) return; cleanup(); orb.classList.remove('speaking'); if (id === session) then?.(); };
-    if (!text) { done(); return; }
-    orb.classList.add('speaking');
-    timer = setTimeout(done, Math.max(4000, text.length * 85)); // never wait forever on speech
-    const clip = auraClip(text);
-    if (clip) {
-      narration.src = clip;
-      narration.onended = narration.onerror = done;
-      narration.play().catch(done);
-    } else if (synth && typeof SpeechSynthesisUtterance === 'function') {
-      const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = .95; if (voice) u.voice = voice;
-      u.onend = done; u.onerror = done; synth.speak(u);
-    } else done();
+    const id = session;
+    orb.classList.toggle('speaking', Boolean(text));
+    narration.speak(text, () => {
+      orb.classList.remove('speaking');
+      if (id === session) then?.();
+    });
   };
 
   /* ----- mic level ----- */

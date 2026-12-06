@@ -70,6 +70,8 @@ function shareServerClock() {
 }
 channel?.addEventListener('message', ({ data }) => {
   if (data?.kind === 'state') {
+    // Don't give an earlier action in an embedded burst a version newer than its successors.
+    if (previewRelay && staticRelay && data.relay) accept(read());
     accept(data.snapshot);
     if (previewRelay && data.relay) {
       if (network) sendState(data.snapshot, data.relay.action.type === 'navigate');
