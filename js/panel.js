@@ -135,6 +135,9 @@ else unavailable();
 subscribe(next => {
   const previous = state;
   state = next;
+  if (!previous || previous.music?.playing !== state.music?.playing) {
+    $('music-toggle').textContent = state.music?.playing ? 'Stop Music' : 'Start Music';
+  }
   if (!previous || previous.fixedAngle !== state.fixedAngle) updateControls(state);
   if (previous && previous.step === state.step && previous.phase === state.phase
     && previous.room === state.room && previous.autoPan === state.autoPan
@@ -174,5 +177,4 @@ subscribe(next => {
   $('build').textContent = revealed ? 'Generate New' : 'Build My Room';
   $('pan').textContent = `Auto-Pan: ${state.autoPan ? 'On' : 'Off'}`;
   $('pan').setAttribute('aria-pressed', String(state.autoPan));
-  $('music-toggle').textContent = state.music?.playing ? 'Stop Music' : 'Start Music';
 });

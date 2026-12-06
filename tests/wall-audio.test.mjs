@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-test('the preview wall opts in explicitly and replaces looping audio without cancelAndHoldAtTime', async t => {
+test('the preview wall opts in explicitly and crossfades looping audio without cancelAndHoldAtTime', async t => {
   const sources = [];
+  const renders = [];
   const enable = new EventTarget();
   const gain = { value: .55, setValueAtTime() {}, cancelScheduledValues() {}, linearRampToValueAtTime() {} };
   const output = { gain, connect() { return output; } };
@@ -21,7 +22,7 @@ test('the preview wall opts in explicitly and replaces looping audio without can
       createBufferSource() {
         const source = {
           connect: () => output,
-          start() { this.started = true; },
+          start(time) { this.started = time; },
           stop(time) {
             assert.ok(this.started);
             assert.equal(this.stopped, undefined);
@@ -35,7 +36,7 @@ test('the preview wall opts in explicitly and replaces looping audio without can
     OfflineAudioContext: class {
       createGain() { return { ...output, gain: { ...gain, exponentialRampToValueAtTime() {} } }; }
       createOscillator() { return { frequency: {}, connect: () => output, start() {}, stop() {} }; }
-      async startRendering() { return {}; }
+      startRendering() { return new Promise(resolve => renders.push(resolve)); }
     },
   };
   for (const [key, value] of Object.entries(globals)) {
@@ -50,12 +51,19 @@ test('the preview wall opts in explicitly and replaces looping audio without can
   assert.equal(sources.length, 0);
   assert.equal(enable.hidden, false);
   enable.dispatchEvent(new Event('click'));
+  renders.shift()({});
   await new Promise(setImmediate);
   assert.equal(sources.length, 1);
-  dispatch({ type: 'music-regenerate', seed: 2 });
+  dispatch({ type: 'select', selections: { city: 'tokyo' } });
+  assert.equal(sources[0].stopped, undefined);
+  renders.shift()({});
   await new Promise(setImmediate);
   assert.equal(sources.length, 2);
-  assert.equal(sources[0].stopped, 1.12);
+  assert.equal(sources[0].stopped, sources[1].started + .36);
+  dispatch({ type: 'music-regenerate', seed: 3 });
   dispatch({ type: 'music-stop' });
   assert.equal(sources[1].stopped, 1.12);
+  renders.shift()({});
+  await new Promise(setImmediate);
+  assert.equal(sources.length, 2);
 });

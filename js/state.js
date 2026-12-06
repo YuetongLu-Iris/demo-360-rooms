@@ -1,6 +1,7 @@
 import { EMPTY_CUSTOM, parseDreamPrompt, preferredHouse, sanitizePreference } from './custom.js';
 import { cameraPosition, roomForPosition, walk } from './navigation.js';
 import { option, prompts, rooms } from './prompts.js';
+import { matchTranscript } from './voice.js';
 export function initialState(now = Date.now()) {
   return { phase: 'attract', step: 0, selections: Object.fromEntries(prompts.map(p => [p.key, p.options[0].id])), custom: { ...EMPTY_CUSTOM }, room: 'living', autoPan: true, fixedAngle: false, position: null, yaw: 0, pitch: 0, panStart: now, music: { playing: false, track: null } };
 }
@@ -11,6 +12,23 @@ export function cameraInputKey({ room, yaw, pitch, autoPan, panStart, fixedAngle
   return JSON.stringify([room, yaw, pitch, autoPan, panStart, Boolean(fixedAngle), position?.x, position?.z]);
 }
 const boundPitch = value => Math.max(-.75, Math.min(.75, value));
+function musicTrack(state, seed) {
+  const custom = state.custom;
+  const spec = parseDreamPrompt(custom?.note);
+  const matched = matchTranscript(spec.text);
+  return { seed, selections: {
+    house: preferredHouse(state),
+    city: matchTranscript(custom?.city || spec.city).city ?? matched.city ?? state.selections.city,
+    tone: matchTranscript(custom?.tone || spec.tone).tone ?? matched.tone ?? state.selections.tone,
+  } };
+}
+function updateMusic(state, now) {
+  const currentTrack = state.music?.track;
+  if (!currentTrack) return state;
+  const track = musicTrack(state, (currentTrack.seed + 1) >>> 0);
+  if (prompts.every(({ key }) => currentTrack.selections[key] === track.selections[key])) return state;
+  return { ...state, music: { ...state.music, track, startedAt: state.music.playing ? now : null } };
+}
 export function reduce(state, action, now = Date.now()) {
   switch (action.type) {
     case 'start': return { ...state, phase: 'choose', step: 0 };
@@ -36,7 +54,7 @@ export function reduce(state, action, now = Date.now()) {
             && (!categories.length || (categories.length === 1 && categories[0] === action.scope))) custom[action.scope] = custom.note;
         }
       }
-      const updated = { ...state, phase: 'choose', selections: next, custom };
+      const updated = updateMusic({ ...state, phase: 'choose', selections: next, custom }, now);
       return preferredHouse(updated) === preferredHouse(state) ? updated : { ...updated, position: null };
     }
     case 'step': return { ...state, phase: 'choose', step: state.phase === 'reveal' ? prompts.length - 1 : Math.min(prompts.length - 1, Math.max(0, state.step + action.delta)) };
@@ -58,14 +76,17 @@ export function reduce(state, action, now = Date.now()) {
       };
     }
     case 'pan': return { ...state, yaw: cameraYaw(state, now), autoPan: !state.autoPan, panStart: now };
-    case 'music-play':
-      return state.music?.playing ? state : { ...state, music: { playing: true, startedAt: now, track: state.music?.track ?? { seed: action.seed, selections: state.selections } } };
+    case 'music-play': {
+      if (state.music?.playing) return state;
+      const track = musicTrack(state, state.music?.track?.seed ?? action.seed);
+      return { ...state, music: { playing: true, startedAt: now, track } };
+    }
     case 'music-stop':
       return { ...state, music: { ...state.music, playing: false } };
     case 'music-regenerate': {
       const seed = action.seed === state.music?.track?.seed ? (action.seed + 1) >>> 0 : action.seed;
       const playing = state.music?.playing ?? false;
-      return { ...state, music: { playing, startedAt: playing ? now : null, track: { seed, selections: state.selections } } };
+      return { ...state, music: { playing, startedAt: playing ? now : null, track: musicTrack(state, seed) } };
     }
     case 'reset': return initialState(now);
     default: return state;

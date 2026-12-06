@@ -24,7 +24,7 @@ The wall needs hardware-accelerated WebGL 2. The panel works by touch or mouse; 
 
 ## AI soundtrack
 
-Use **Start Music** on the panel at any stage. In the venue preview, click **Enable Sound** on the embedded wall to opt in. On the standalone wall, click **Enable Sound** if the browser blocks autoplay. **Regenerate Music** makes a new soundtrack for the current house, city, and tone, without turning playback on if it is stopped. Resetting the experience turns music off. If using the preview alongside the real wall, enable sound only on the display connected to the speakers.
+Use **Start Music** on the panel at any stage. In the venue preview, click **Enable Sound** on the embedded wall to opt in. On the standalone wall, click **Enable Sound** if the browser blocks autoplay. Changing the house, city, or tone updates the instrument, tempo and key, or harmony and rhythm, respectively. If music is playing, it crossfades to the new soundtrack; if it is stopped, it stays quiet. **Regenerate Music** makes another variation for the current settings. Resetting the experience turns music off. If using the preview alongside the real wall, enable sound only on the display connected to the speakers.
 
 Music is generated locally with a small neural network trained on original melodies and played with Web Audio synthesis. It needs no keys, downloads, or internet access. Run `python3 train_music.py` only if you want to retrain the bundled model.
 
