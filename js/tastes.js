@@ -7,7 +7,7 @@ import { interpretTranscript } from './voice.js';
 import { sanitizePreference } from './custom.js';
 import { dreamRoomCity } from './dreamspace.js';
 import { cameraYaw } from './state.js';
-import { auraLines, createAuraNarrator } from './narration.js';
+import { auraLines } from './narration.js';
 import { canSkipStoryQuestion } from './story.js';
 import { createTurntablePlayer, turntableControlLabel, turntablePreview } from './turntable.js';
 
@@ -824,6 +824,7 @@ if (page === 'panel') {
   ];
   const DRINKS = [{ id: 'coffee', label: 'Coffee' }, { id: 'matcha', label: 'Matcha' }, { id: 'tea', label: 'Tea' }, { id: 'water', label: 'Water' }];
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const synth = window.speechSynthesis;
   const button = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; return b; };
 
   const pcss = el('style');
@@ -906,16 +907,22 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   };
 
   /* ----- speech out ----- */
-  const narration = createAuraNarrator(window.speechSynthesis, window.SpeechSynthesisUtterance);
-  const cancelSpeech = () => { narration.cancel(); orb.classList.remove('speaking'); };
+  let voice = null;
+  const pickVoice = () => {
+    const vs = synth?.getVoices?.() || [];
+    voice = ['Samantha', 'Ava', 'Google US English'].map(n => vs.find(v => v.name.includes(n))).find(Boolean) || vs.find(v => v.lang === 'en-US') || null;
+  };
+  if (synth) { pickVoice(); synth.addEventListener?.('voiceschanged', pickVoice); }
   let session = 0;
   const speak = (text, then) => {
-    const id = session;
-    orb.classList.toggle('speaking', Boolean(text));
-    narration.speak(text, () => {
-      orb.classList.remove('speaking');
-      if (id === session) then?.();
-    });
+    const id = session; let finished = false;
+    const done = () => { if (finished) return; finished = true; orb.classList.remove('speaking'); if (id === session) then?.(); };
+    if (!text || !synth || typeof SpeechSynthesisUtterance !== 'function') { done(); return; }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = .95; if (voice) u.voice = voice;
+    u.onend = done; u.onerror = done;
+    orb.classList.add('speaking'); synth.speak(u);
+    setTimeout(done, Math.max(4000, text.length * 85)); // never wait forever on speech
   };
 
   /* ----- mic level ----- */
@@ -1110,7 +1117,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   };
   const runStep = () => journey();
   const morningScreen = () => {
-    endTurn(); session += 1; cancelSpeech();
+    endTurn(); session += 1; synth?.cancel();
     dispatch({ type: 'aura', text: '' }); // the wall tells the morning in its own captions
     capLine.textContent = 'Good morning. Watch the wall.'; renderAnswers([]); heard.textContent = ''; status.textContent = '';
   };
@@ -1131,7 +1138,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   };
   const finale = () => ending(jid);
   const attract = () => {
-    jid += 1; endTurn(); session += 1; cancelSpeech(); stop();
+    jid += 1; endTurn(); session += 1; synth?.cancel(); stop();
     capLine.textContent = 'Create a home of your taste!'; heard.textContent = ''; status.textContent = ''; skipLink.hidden = true;
     renderAnswers([]); const b = button('tz-begin', 'Begin'); b.onclick = startJourney; answers.append(b);
   };
