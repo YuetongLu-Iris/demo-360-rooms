@@ -8,32 +8,57 @@ import { cameraYaw, initialState, reduce } from '../js/state.js';
 test('the themed room keeps left and right turns during questions and the ending', () => {
   const start = initialState(1000);
   const time = 6000;
-  const guided = (state, asking, now = 1000) => dreamCameraYaw(state, cameraYaw(state, now), time, asking);
+  const guided = (state, now = 1000) => dreamCameraYaw(state, cameraYaw(state, now), time);
   const drag = reduce(start, { type: 'navigate', yaw: -.5, pitch: 0, forward: 0, strafe: 0, dt: .03 }, 1000);
   const turn = reduce(drag, { type: 'turn', yaw: 1 }, 1000);
-  for (const [asking, story] of [[true, { lights: false }], [false, { ending: true }]]) {
-    const neutral = guided({ ...start, story }, asking);
-    assert.ok(Math.abs(guided({ ...drag, story }, asking) - (neutral - .5)) < 1e-12);
-    assert.ok(Math.abs(guided({ ...turn, story }, asking) - (neutral + .5)) < 1e-12);
+  for (const scene of [{ phase: 'reveal', auraQ: { options: [{ id: 'lights' }] } }, { story: { ending: true } }]) {
+    const neutral = guided({ ...start, ...scene });
+    assert.ok(Math.abs(guided({ ...drag, ...scene }) - (neutral - .5)) < 1e-12);
+    assert.ok(Math.abs(guided({ ...turn, ...scene }) - (neutral + .5)) < 1e-12);
   }
-  assert.equal(guided(drag, false, 20_000), cameraYaw(drag, 20_000));
+  assert.equal(guided(drag, 20_000), cameraYaw(drag, 20_000));
 });
 
-for (const [phase, asking, story] of [['a question', true, { lights: false }], ['the finale', false, { ending: true }]]) {
-  test(`the first drag during ${phase} starts from the visible Auto-Pan heading`, () => {
-    const now = 31_000;
-    const time = 8000;
-    const state = { ...initialState(1000), phase: 'reveal', story };
-    const renderedYaw = state => dreamCameraYaw(state, cameraYaw(state, now), time, asking);
+for (const [phase, action, sway] of [
+  ['a question', { type: 'aura', options: [{ id: 'lights', label: 'Turn on the lights' }] }, .1],
+  ['the finale', { type: 'story', patch: { ending: true } }, .05],
+]) {
+  const start = reduce(initialState(1000), { type: 'reveal' }, 1000);
+  const state = reduce(start, action, 11_000);
+  const now = 71_000;
+  const time = 8000;
+
+  test(`Auto-Pan leaves the room framed during ${phase} with no look input`, () => {
+    assert.equal(state.autoPan, true);
+    assert.ok(cameraYaw(start, now) > Math.PI);
+    assert.notEqual(dreamCameraYaw(state, cameraYaw(state, now), time), state.yaw);
+    for (const t of [11_000, 41_000, now]) {
+      const yaw = dreamCameraYaw(state, cameraYaw(state, t), t);
+      assert.ok(Math.abs(yaw) <= sway, `expected only cinematic sway, got ${yaw}`);
+    }
+  });
+
+  test(`the first drag during ${phase} starts from the framed heading`, () => {
+    const renderedYaw = state => dreamCameraYaw(state, cameraYaw(state, now), time);
     const before = renderedYaw(state);
     for (const [gesture, yaw, pitch] of [['short right drag', -.05, 0], ['vertical drag', 0, .12]]) {
       const after = reduce(state, { type: 'navigate', yaw, pitch, forward: 0, strafe: 0, dt: .03 }, now);
       const yawChange = renderedYaw(after) - before;
       assert.ok(Math.abs(yawChange - yaw) < 1e-12, `${gesture}: expected yaw change ${yaw}, got ${yawChange}`);
+      assert.equal(after.yaw, yaw);
       assert.equal(after.pitch, pitch);
     }
   });
 }
+
+test('Auto-Pan resumes after an Aura answer without baking time spent in the question', () => {
+  const start = reduce(initialState(1000), { type: 'start' }, 1000);
+  const question = reduce(start, { type: 'aura', options: [{ id: 'paris', label: 'Paris' }] }, 2000);
+  const now = 71_000;
+  const answer = reduce(question, { type: 'aura-pick', id: 'paris' }, now);
+  assert.equal(cameraYaw(answer, now), 0);
+  assert.ok(cameraYaw(answer, now + 1000) > 0);
+});
 
 test('walking respects outer walls and both partitions in every house', () => {
   for (const [house, { width, depth }] of Object.entries(houses)) {

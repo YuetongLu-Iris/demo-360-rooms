@@ -635,7 +635,7 @@ function follow(s, t) {
   const nav = cameraPosition(s, heading, HOUSE), pos = toDream(nav.x, nav.z);
   if (s.story?.ending) { pos.x = 0; pos.z = 3.9; }
   want.pos.set(pos.x, EYE, pos.z);
-  want.yaw = dreamCameraYaw(s, heading, t, window.dreamRoom?.asking);
+  want.yaw = dreamCameraYaw(s, heading, t);
   want.pitch = (s.pitch || 0) - .06; // a little down, so the sofa shows as in the photos
 }
 

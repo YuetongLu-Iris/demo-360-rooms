@@ -785,7 +785,6 @@ if (page === 'wall') {
         if (frameSent.text !== line) { toFrame({ type: 'aura', text: line }); frameSent.text = line; }
         const options = s.phase === 'attract' ? [] : (s.auraQ?.options ?? []), chosen = s.auraQ?.chosen ?? null, qk = JSON.stringify([options, chosen]);
         if (frameSent.q !== qk) { toFrame({ type: 'opts', options, chosen }); frameSent.q = qk; }
-        if (window.dreamRoom) window.dreamRoom.asking = options.length > 0 && !chosen;
         if (frameSent.ans !== null && frameSent.ans !== ans && s.phase !== 'attract') toFrame({ type: 'pulse' });
       }
       frameSent.ans = ans;

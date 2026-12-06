@@ -79,7 +79,6 @@ async function exercise(mode) {
     })()`, panelFrame);
     await wall.call('Page.bringToFront');
     for (const [action, applied] of [
-      [{ type: 'pan' }, '!lookTestState.autoPan'],
       [{ type: 'custom', key: 'city', text: 'Paris' }, "lookTestState.custom.city === 'Paris'"],
       [{ type: 'reveal' }, "lookTestState.phase === 'reveal'"],
       [{ type: 'aura', text: 'Shall we turn on the lights?', options: [{ id: 'lights', label: 'Turn on the lights' }] }, "lookTestState.auraQ?.options.length === 1"],
@@ -90,12 +89,12 @@ async function exercise(mode) {
     await panel.evalJS("lookTestDispatch({ type: 'turn', yaw: -lookTestState.yaw })", panelFrame);
     await eventually(() => wall.evalJS('({ ok: Math.abs(lookTestState.yaw) < .01 })', wallFrame), 'wall did not receive centered heading');
     await eventually(() => wall.evalJS(`(() => {
-      const { phase, custom, auraQ } = lookTestState;
+      const { phase, custom, auraQ, autoPan } = lookTestState;
       const shown = document.querySelector('.dr-canvas.on') !== null;
-      return { ok: dreamRoom.asking && shown, shown, asking: dreamRoom.asking, phase, city: custom.city, auraQ };
+      return { ok: autoPan && phase === 'reveal' && auraQ?.options.length && !auraQ.chosen && shown, shown, phase, city: custom.city, auraQ, autoPan };
     })()`, wallFrame), 'guided room not visible');
 
-    const sample = '({ yaw: dreamRoom.camera.rotation.y, pitch: dreamRoom.camera.rotation.x, target: dreamRoom.want.yaw, state: lookTestState.yaw, asking: dreamRoom.asking })';
+    const sample = '({ yaw: dreamRoom.camera.rotation.y, pitch: dreamRoom.camera.rotation.x, target: dreamRoom.want.yaw, state: lookTestState.yaw, asking: lookTestState.auraQ?.options.length > 0 && !lookTestState.auraQ.chosen })';
     for (const [name, dx, dy, axis] of [['up', 0, -28, 'pitch'], ['down', 0, 28, 'pitch'], ['right', 48, 0, 'yaw'], ['left', -48, 0, 'yaw']]) {
       const before = await wall.evalJS(sample, wallFrame);
       const beforePanel = await panel.evalJS('lookTestState.' + axis, panelFrame);
