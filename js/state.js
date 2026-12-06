@@ -7,8 +7,9 @@ import { matchTranscript } from './voice.js';
 export function initialState(now = Date.now()) {
   return { phase: 'attract', step: 0, selections: Object.fromEntries(prompts.map(p => [p.key, p.options[0].id])), custom: { ...EMPTY_CUSTOM }, customNoteFields: [], room: 'living', autoPan: true, fixedAngle: false, position: null, yaw: 0, pitch: 0, panStart: now, music: { playing: false, track: null } };
 }
-export function cameraYaw(state, now) {
-  return state.yaw + (state.autoPan && !state.fixedAngle && !cinematicYawMode(state) ? Math.max(0, now - state.panStart) * .000055 : 0);
+export function cameraYaw(state, now, allowCinematic = true) {
+  const panning = state.autoPan && !state.fixedAngle && !(allowCinematic && cinematicYawMode(state));
+  return state.yaw + (panning ? Math.max(0, now - state.panStart) * .000055 : 0);
 }
 export function cameraInputKey(state) {
   const { room, yaw, pitch, autoPan, panStart, fixedAngle, position } = state;

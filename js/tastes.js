@@ -5,6 +5,7 @@ import { option, prompts } from './prompts.js';
 import { dispatch, subscribe } from './sync.js';
 import { interpretTranscript } from './voice.js';
 import { sanitizePreference } from './custom.js';
+import { dreamRoomCity } from './dreamspace.js';
 import { cameraYaw } from './state.js';
 
 const page = document.body.classList.contains('wall-page') ? 'wall'
@@ -557,15 +558,6 @@ if (page === 'wall') {
     st.src = `./assets/dream/${c}-street.jpg`; document.body.prepend(st); streets[c] = st;
   }
   const cityCap = el('div', 'tz tz-city'); document.body.append(cityCap);
-  const cityKey = s => {
-    const custom = (s.custom?.city || '').toLowerCase();
-    const pool = custom || (option('city', s.selections?.city)?.label || '').toLowerCase();
-    if (/paris|france/.test(pool)) return 'paris';
-    if (/new york|nyc|manhattan|brooklyn/.test(pool) || (!custom && s.selections?.city === 'new_york')) return 'ny';
-    if (/tokyo|japan/.test(pool) || (!custom && s.selections?.city === 'tokyo')) return 'tokyo';
-    if (/amalfi|positano|italy|coast/.test(pool)) return 'amalfi';
-    return null;
-  };
 
   // ---------- tastes become the real things in the room ----------
   // Each slot is a 4-corner quad on the centre photo; the image is warped onto it (matrix3d), lit like the room, grained,
@@ -735,7 +727,7 @@ if (page === 'wall') {
   let first = true, shownText = '', shownInk, swap, spokenAura = '';
   function render(s) {
     lastState = s;
-    const key = cityKey(s);
+    const key = dreamRoomCity(s);
     if (prevState && prevState.room !== s.room) offset = 0;
     offset += turnStep(prevState, s);
     if (s.phase !== 'reveal') { baseline = null; explored = false; offset = s.phase === 'reveal' ? offset : 0; clearTimeout(establishTimer); establishTimer = null; }
