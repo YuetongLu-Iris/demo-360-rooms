@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-test('the preview wall opts in explicitly and crossfades looping audio without cancelAndHoldAtTime', async t => {
+test('the preview panel opts in explicitly and crossfades looping audio with legacy Web Audio APIs', async t => {
   const sources = [];
   const renders = [];
   const enable = new EventTarget();
@@ -10,12 +10,14 @@ test('the preview wall opts in explicitly and crossfades looping audio without c
   const window = new EventTarget();
   window.parent = {};
   window.location = { search: '?embedded=1' };
+  const turntable = Object.assign(new EventTarget(), { dataset: {}, paused: true });
+  window.tzAudio = turntable;
   const globals = {
     BroadcastChannel: undefined,
-    document: { getElementById: () => enable },
+    document: { getElementById: id => id === 'preview-enable-music' ? enable : null },
     navigator: { userActivation: { hasBeenActive: true } },
     window,
-    AudioContext: class extends EventTarget {
+    webkitAudioContext: class extends EventTarget {
       state = 'running';
       currentTime = 1;
       createGain() { return output; }
@@ -33,13 +35,13 @@ test('the preview wall opts in explicitly and crossfades looping audio without c
         return source;
       }
     },
-    OfflineAudioContext: class {
+    webkitOfflineAudioContext: class {
       createGain() { return { ...output, gain: { ...gain, exponentialRampToValueAtTime() {} } }; }
       createOscillator() { return { frequency: {}, connect: () => output, start() {}, stop() {} }; }
       createDelay() { return { delayTime: {}, connect: () => output }; }
       createBuffer(_channels, length) { return { getChannelData: () => new Float32Array(length) }; }
       createBufferSource() { return { connect() {}, start() {}, stop() {} }; }
-      startRendering() { return new Promise(resolve => renders.push(resolve)); }
+      startRendering() { renders.push(buffer => this.oncomplete({ renderedBuffer: buffer })); }
     },
   };
   for (const [key, value] of Object.entries(globals)) {
@@ -48,12 +50,17 @@ test('the preview wall opts in explicitly and crossfades looping audio without c
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
   }
   const { dispatch } = await import('../js/sync.js');
-  await import('../js/wall-audio.js');
+  const { monitorTurntablePlayback } = await import('../js/turntable.js');
+  monitorTurntablePlayback(turntable);
+  const { enableAudio } = await import('../js/wall-audio.js');
   dispatch({ type: 'music-play', seed: 1 });
   await new Promise(setImmediate);
   assert.equal(sources.length, 0);
   assert.equal(enable.hidden, false);
-  enable.dispatchEvent(new Event('click'));
+  dispatch({ type: 'taste', kind: 'song', value: { preview: 'https://example.test/preview.mp3' } });
+  dispatch({ type: 'story', patch: { playing: true } });
+  assert.equal(enable.hidden, false);
+  enableAudio();
   renders.shift()({});
   await new Promise(setImmediate);
   assert.equal(sources.length, 1);
@@ -69,4 +76,35 @@ test('the preview wall opts in explicitly and crossfades looping audio without c
   renders.shift()({});
   await new Promise(setImmediate);
   assert.equal(sources.length, 2);
+  dispatch({ type: 'reset' });
+  dispatch({ type: 'music-play', seed: 4 });
+  renders.shift()({});
+  await new Promise(setImmediate);
+  dispatch({ type: 'reset', keepWelcomeMusic: true });
+  dispatch({ type: 'start' });
+  assert.equal(sources.length, 3);
+  assert.equal(sources[2].stopped, undefined);
+  dispatch({ type: 'story', patch: { playing: true } });
+  assert.equal(sources[2].stopped, undefined);
+  dispatch({ type: 'story', patch: { playing: false } });
+  dispatch({ type: 'taste', kind: 'song', value: { preview: 'https://example.test/preview.mp3' } });
+  assert.equal(sources[2].stopped, undefined);
+  dispatch({ type: 'story', patch: { playing: true } });
+  turntable.dispatchEvent(new Event('play'));
+  assert.equal(sources[2].stopped, undefined);
+  turntable.paused = false;
+  turntable.dispatchEvent(new Event('playing'));
+  assert.equal(sources[2].stopped, 1.12);
+  dispatch({ type: 'story', patch: { playing: false } });
+  turntable.paused = true;
+  turntable.dispatchEvent(new Event('pause'));
+  assert.equal(sources.length, 4);
+  dispatch({ type: 'story', patch: { playing: true } });
+  turntable.paused = false;
+  turntable.dispatchEvent(new Event('playing'));
+  dispatch({ type: 'music-stop' });
+  dispatch({ type: 'story', patch: { playing: false } });
+  turntable.paused = true;
+  turntable.dispatchEvent(new Event('error'));
+  assert.equal(sources.length, 4);
 });

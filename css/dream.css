@@ -126,6 +126,5 @@ html #room-buttons, html #studio-jump { display: none !important; }
 /* the ending: the left pool becomes a keepsake card */
 html .tz-history .tz-keep { margin: -.4em 0 .8em; font: 400 1.6em/1.2 var(--serif); color: var(--lg-quiet, #6b6a72); }
 html .tz-history.keepsake h1 { font-size: 3.2em; }
-/* the story panel: only the beat's options, Record, the joystick and the look pad (Reset stays for the operator) */
-html #music-toggle, html #music-regenerate { display: none !important; }
+/* keep the story panel's navigation focused on the joystick and look pad */
 html #pan, html #fixed-angle, html [data-turn] { display: none !important; }

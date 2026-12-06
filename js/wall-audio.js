@@ -1,8 +1,10 @@
 import { generateMusic, patches } from './music.js';
 import { sessionNow, subscribe } from './sync.js';
+import { subscribeTurntablePlayback, turntableIsPlaying } from './turntable.js';
 
-const enable = document.getElementById('enable-music');
+const enable = document.getElementById(window.parent === window ? 'enable-music' : 'preview-enable-music');
 const crossfade = .36;
+const playbackLevel = .9;
 let audio;
 let requested;
 let clip;
@@ -26,7 +28,8 @@ function renderTrack(track) {
   const { beats, notes, secondsPerBeat, brightness, room } = generateMusic(track);
   const duration = beats * secondsPerBeat;
   const sampleRate = 22050;
-  const offline = new OfflineAudioContext(1, Math.ceil(duration * 2 * sampleRate), sampleRate);
+  const OfflineContext = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
+  const offline = new OfflineContext(1, Math.ceil(duration * 2 * sampleRate), sampleRate);
   const mix = offline.createGain();
   mix.connect(offline.destination);
   for (const [time, level] of [[.057, room], [.109, room * .65], [.173, room * .4]]) {
@@ -74,7 +77,8 @@ function renderTrack(track) {
       }
     }
   }
-  return offline.startRendering().then(buffer => ({ buffer, duration }));
+  const completed = new Promise(resolve => { offline.oncomplete = event => resolve(event.renderedBuffer); });
+  return (offline.startRendering() ?? completed).then(buffer => ({ buffer, duration }));
 }
 
 function fadeOut(now, duration) {
@@ -92,7 +96,7 @@ function fadeOut(now, duration) {
 
 function update() {
   enable.hidden = !requested || audio?.state === 'running';
-  if (!requested) {
+  if (!requested || turntableIsPlaying()) {
     if (playing) fadeOut(audio.currentTime, .12);
     return;
   }
@@ -114,7 +118,7 @@ function update() {
   source.loopStart = clip.duration;
   source.loopEnd = clip.duration * 2;
   gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(.55, now + (playing ? crossfade : .15));
+  gain.gain.linearRampToValueAtTime(playbackLevel, now + (playing ? crossfade : .15));
   source.connect(gain).connect(audio.destination);
   source.onended = () => { source.disconnect(); gain.disconnect(); };
   const elapsed = Math.max(0, (sessionNow() - requested.startedAt) / 1000);
@@ -123,21 +127,30 @@ function update() {
   playing = { key: clip.key, startedAt: requested.startedAt, source, gain };
 }
 
-function enableAudio() {
+export function enableAudio() {
+  if (!enable) return;
   if (!audio) {
-    audio = new AudioContext();
+    const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+    if (!Context || !(globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext)) {
+      enable.textContent = 'Sound unavailable in this browser';
+      enable.disabled = true;
+      return;
+    }
+    audio = new Context();
     audio.addEventListener('statechange', update);
   }
   if (audio.state !== 'running') audio.resume().catch(update);
   update();
 }
 
-enable.addEventListener('click', enableAudio);
-subscribe(state => {
-  const track = state.music?.track;
-  requested = state.music?.playing && track ? {
-    ...track, key: JSON.stringify(track), startedAt: state.music.startedAt,
-  } : null;
-  if (requested && !audio && window.parent === window && navigator.userActivation?.hasBeenActive) enableAudio();
-  else update();
-});
+if (enable) {
+  enable.addEventListener('click', enableAudio);
+  subscribeTurntablePlayback(update);
+  subscribe(state => {
+    const track = state.music?.track;
+    requested = state.music?.playing && track ? {
+      ...track, key: JSON.stringify(track), startedAt: state.music.startedAt,
+    } : null;
+    update();
+  });
+}
