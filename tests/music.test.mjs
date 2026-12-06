@@ -162,6 +162,16 @@ test('a sunset cue in a standalone genre request leaves the saved home and extra
   assert.match(updated.music.track.direction.reason, /golden hour/);
 });
 
+test('a retro game room is saved as a design and can inspire chiptune', () => {
+  const playing = reduce(initialState(), { type: 'music-play', seed: 7 });
+  const text = 'a retro game room';
+  const updated = reduce(playing, { type: 'custom', key: 'note', scope: 'house', text });
+  assert.equal(updated.custom.house, text);
+  assert.equal(updated.custom.note, text);
+  assert.equal(updated.musicPrompt, null);
+  assert.equal(updated.music.track.direction.id, 'chiptune');
+});
+
 test('applying a palette keeps a standalone genre while adapting the arrangement', () => {
   const state = reduce(initialState(), { type: 'music-play', seed: 7 });
   const bossa = reduce(state, { type: 'custom', key: 'note', scope: 'tone', text: 'bossa nova' });
