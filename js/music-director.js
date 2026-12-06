@@ -140,7 +140,7 @@ export function musicCues(prompt = '') {
     genres, voices: matches(text, instruments), moods: feelings,
     settings: settings.filter(([, pattern]) => pattern.test(text)),
     location: locations.find(([, , pattern]) => pattern.test(text)),
-    requested: text.match(/\b(?:in the style of|(?:genre|soundtrack|music|play)\s*[:=])\s*(.+)/)?.[1],
+    requested: text.match(/(?:^play\s+|\b(?:in the style of|(?:music|soundtrack) like|(?:genre|soundtrack|music|play)\s*[:=])\s*)(.+)/)?.[1],
   };
 }
 
@@ -150,7 +150,7 @@ export function recommendMusic({ house, city, tone, cityText, toneText, houseTex
   const genres = [primary, ...contexts].find(cues => cues.genres.length)?.genres ?? [];
   const voices = [primary, ...contexts].find(cues => cues.voices.length)?.voices ?? [];
   const feelings = [...new Set([primary, ...contexts].flatMap(cues => cues.moods))];
-  const scenes = [...new Set([primary, ...contexts].flatMap(cues => cues.settings))];
+  const scenes = settings.filter(scene => [primary, ...contexts].some(cues => cues.settings.includes(scene)));
   const location = musicCues(cityText).location ?? (allowPromptLocation ? primary.location : undefined)
     ?? musicCues(city?.replaceAll('_', ' ')).location;
   const coast = location?.[0] === 'lofi' && tone === 'coastal_sand';
@@ -165,8 +165,9 @@ export function recommendMusic({ house, city, tone, cityText, toneText, houseTex
   const [energy, valence, warmth, intimacy] = home.slice(0, 4)
     .map((value, i) => Math.max(-5, Math.min(6, offsets.reduce((sum, changes) => sum + changes[i], value + palette[i] + (i === 2 ? color : 0)))));
   const requested = primary.requested ?? contexts.find(cues => cues.requested)?.requested;
-  const origin = style ? `Requested: ${genres.slice(-2).map(genre => genre.cue).join(' + ')}`
-    : requested ? `Closest fit for “${requested.slice(0, 42)}”`
+  const unknownRequest = requested && !(primary.requested ? primary.genres.length : style);
+  const origin = unknownRequest ? `Closest fit for “${requested.slice(0, 42)}”`
+    : style ? `Requested: ${genres.slice(-2).map(genre => genre.cue).join(' + ')}`
     : scenes[0]?.[3] ?? (coast ? 'Your coastal palette' : location?.[1] ?? 'Your dream home');
   const labels = [...new Set([...feelings.map(([, , label]) => label), ...scenes.slice(style ? 0 : 1).map(([, , , label]) => label)])];
   const [voice, accent] = voices;

@@ -134,6 +134,7 @@ test('broad free-form prompts change the arrangement and explain their cues', ()
   }
   assert.ok(scores.size >= 20);
   assert.match(recommendMusic({ ...selections, prompt: 'music: vapor chamber at sunrise' }).reason, /Closest fit for “vapor chamber at sunrise”/);
+  assert.match(recommendMusic({ ...selections, prompt: 'play vapor chamber', designPrompt: 'a loft with lo-fi' }).reason, /Closest fit for “vapor chamber”/);
   const mixed = recommendMusic({ ...selections, prompt: 'jazzy lo-fi with electric piano and flute' });
   assert.deepEqual([mixed.id, mixed.blend, mixed.instrument, mixed.accent], ['lofi', 'swing', 'rhodes', 'flute']);
   assert.match(mixed.reason, /jazzy \+ lo-fi.*electric piano and flute/);
