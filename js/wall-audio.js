@@ -1,6 +1,6 @@
 import { generateMusic, patches } from './music.js';
-import { playingTurntablePreview } from './state.js';
 import { sessionNow, subscribe } from './sync.js';
+import { subscribeTurntablePlayback, turntableIsPlaying } from './turntable.js';
 
 const enable = document.getElementById(window.parent === window ? 'enable-music' : 'preview-enable-music');
 const crossfade = .36;
@@ -96,7 +96,7 @@ function fadeOut(now, duration) {
 
 function update() {
   enable.hidden = !requested || audio?.state === 'running';
-  if (!requested) {
+  if (!requested || turntableIsPlaying()) {
     if (playing) fadeOut(audio.currentTime, .12);
     return;
   }
@@ -145,9 +145,10 @@ export function enableAudio() {
 
 if (enable) {
   enable.addEventListener('click', enableAudio);
+  subscribeTurntablePlayback(update);
   subscribe(state => {
     const track = state.music?.track;
-    requested = state.music?.playing && track && !playingTurntablePreview(state) ? {
+    requested = state.music?.playing && track ? {
       ...track, key: JSON.stringify(track), startedAt: state.music.startedAt,
     } : null;
     update();

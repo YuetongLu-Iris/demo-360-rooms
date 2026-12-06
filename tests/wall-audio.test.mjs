@@ -10,6 +10,8 @@ test('the preview panel opts in explicitly and crossfades looping audio with leg
   const window = new EventTarget();
   window.parent = {};
   window.location = { search: '?embedded=1' };
+  const turntable = Object.assign(new EventTarget(), { dataset: {}, paused: true });
+  window.tzAudio = turntable;
   const globals = {
     BroadcastChannel: undefined,
     document: { getElementById: id => id === 'preview-enable-music' ? enable : null },
@@ -48,10 +50,15 @@ test('the preview panel opts in explicitly and crossfades looping audio with leg
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
   }
   const { dispatch } = await import('../js/sync.js');
+  const { monitorTurntablePlayback } = await import('../js/turntable.js');
+  monitorTurntablePlayback(turntable);
   const { enableAudio } = await import('../js/wall-audio.js');
   dispatch({ type: 'music-play', seed: 1 });
   await new Promise(setImmediate);
   assert.equal(sources.length, 0);
+  assert.equal(enable.hidden, false);
+  dispatch({ type: 'taste', kind: 'song', value: { preview: 'https://example.test/preview.mp3' } });
+  dispatch({ type: 'story', patch: { playing: true } });
   assert.equal(enable.hidden, false);
   enableAudio();
   renders.shift()({});
@@ -83,11 +90,21 @@ test('the preview panel opts in explicitly and crossfades looping audio with leg
   dispatch({ type: 'taste', kind: 'song', value: { preview: 'https://example.test/preview.mp3' } });
   assert.equal(sources[2].stopped, undefined);
   dispatch({ type: 'story', patch: { playing: true } });
+  turntable.dispatchEvent(new Event('play'));
+  assert.equal(sources[2].stopped, undefined);
+  turntable.paused = false;
+  turntable.dispatchEvent(new Event('playing'));
   assert.equal(sources[2].stopped, 1.12);
   dispatch({ type: 'story', patch: { playing: false } });
+  turntable.paused = true;
+  turntable.dispatchEvent(new Event('pause'));
   assert.equal(sources.length, 4);
   dispatch({ type: 'story', patch: { playing: true } });
+  turntable.paused = false;
+  turntable.dispatchEvent(new Event('playing'));
   dispatch({ type: 'music-stop' });
   dispatch({ type: 'story', patch: { playing: false } });
+  turntable.paused = true;
+  turntable.dispatchEvent(new Event('error'));
   assert.equal(sources.length, 4);
 });

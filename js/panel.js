@@ -2,8 +2,8 @@ import { installControls } from './controls.js';
 import { CUSTOM_LIMIT, interpretCustomPreferences, promptTags, samePreferences, sanitizePreference, savedCustomPreferences } from './custom.js';
 import { recommendMusic } from './music-director.js';
 import { option, prompts, rooms } from './prompts.js';
-import { playingTurntablePreview } from './state.js';
 import { dispatch, subscribe } from './sync.js';
+import { subscribeTurntablePlayback, turntableIsPlaying } from './turntable.js';
 import { createVoice } from './voice.js';
 import { enableAudio } from './wall-audio.js';
 
@@ -143,21 +143,22 @@ if (voice) $('voice').onclick = () => {
 };
 else unavailable();
 
+function renderMusicStatus() {
+  const track = state?.music?.track;
+  const direction = track && (track.direction ?? recommendMusic(track.selections));
+  const label = !state?.music?.playing ? 'Ready to play' : turntableIsPlaying() ? 'Paused for the turntable' : 'Now playing';
+  const status = direction ? `${label}: ${direction.name} — ${direction.reason}` : '';
+  if ($('music-status').textContent !== status) $('music-status').textContent = status;
+}
+
+subscribeTurntablePlayback(renderMusicStatus);
 subscribe(next => {
   const previous = state;
   state = next;
   if (!previous || previous.music?.playing !== state.music?.playing) {
     $('music-toggle').textContent = state.music?.playing ? 'Stop Music' : 'Start Music';
   }
-  const turntablePlaying = Boolean(playingTurntablePreview(state));
-  if (!previous || previous.music?.track !== state.music?.track || previous.music?.playing !== state.music?.playing
-    || Boolean(playingTurntablePreview(previous)) !== turntablePlaying) {
-    const track = state.music?.track;
-    const direction = track && (track.direction ?? recommendMusic(track.selections));
-    const label = !state.music?.playing ? 'Ready to play' : turntablePlaying ? 'Paused for the turntable' : 'Now playing';
-    const status = direction ? `${label}: ${direction.name} — ${direction.reason}` : '';
-    if ($('music-status').textContent !== status) $('music-status').textContent = status;
-  }
+  if (!previous || previous.music?.track !== state.music?.track || previous.music?.playing !== state.music?.playing) renderMusicStatus();
   if (!previous || previous.fixedAngle !== state.fixedAngle) updateControls(state);
   if (previous && previous.step === state.step && previous.phase === state.phase
     && previous.room === state.room && previous.autoPan === state.autoPan
