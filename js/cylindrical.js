@@ -4,7 +4,11 @@ const maxHorizontalSpan = THREE.MathUtils.degToRad(140);
 const tilePadding = THREE.MathUtils.degToRad(2);
 const tileBudget = 4_000_000;
 
-export const useCylindrical = (mode, aspect) => mode === 'cylindrical' || (mode !== 'perspective' && aspect >= 2.2);
+export function useCylindrical(renderer, mode, aspect) {
+  return renderer.capabilities.isWebGL2
+    && (mode === 'cylindrical' || (mode !== 'perspective' && aspect >= 2.2))
+    && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
+}
 
 export function cylindricalFrustum(aspect, pitch) {
   const span = maxHorizontalSpan * Math.min(1, aspect / 4);

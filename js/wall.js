@@ -26,7 +26,6 @@ scene.background = new THREE.Color('#e3edeb');
 const camera = new THREE.PerspectiveCamera(49, 1, .08, 180);
 camera.rotation.order = 'YXZ';
 const projectionMode = new URLSearchParams(location.search).get('projection');
-const hasHDRTargets = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
 const drawingBuffer = new THREE.Vector2();
 let cylinder;
 let cylindrical;
@@ -39,7 +38,7 @@ function resize() {
   const cap = w > 3000 ? 1.5 : 2;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap, renderer.capabilities.maxTextureSize / Math.max(w, h)));
   renderer.setSize(w, h, false);
-  cylindrical = hasHDRTargets && useCylindrical(projectionMode, aspect);
+  cylindrical = useCylindrical(renderer, projectionMode, aspect);
   if (cylindrical) {
     cylinder ??= new CylindricalProjection(renderer);
     renderer.getDrawingBufferSize(drawingBuffer);

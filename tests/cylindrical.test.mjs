@@ -3,12 +3,25 @@ import { test } from 'node:test';
 import * as THREE from '../vendor/three.module.js';
 import { configureCylindricalCamera, cylindricalFrustum, cylindricalTargetSize, useCylindrical } from '../js/cylindrical.js';
 
+const rendererWithHalfFloat = isWebGL2 => ({
+  capabilities: { isWebGL2 },
+  extensions: { has: name => name === 'EXT_color_buffer_half_float' },
+});
+
 test('cylindrical mode follows the viewport unless explicitly overridden', () => {
-  assert.equal(useCylindrical(null, 16 / 9), false);
-  assert.equal(useCylindrical(null, 2.2), true);
-  assert.equal(useCylindrical(null, 4), true);
-  assert.equal(useCylindrical('perspective', 4), false);
-  assert.equal(useCylindrical('cylindrical', 16 / 9), true);
+  const renderer = rendererWithHalfFloat(true);
+  assert.equal(useCylindrical(renderer, null, 16 / 9), false);
+  assert.equal(useCylindrical(renderer, null, 2.2), true);
+  assert.equal(useCylindrical(renderer, null, 4), true);
+  assert.equal(useCylindrical(renderer, 'perspective', 4), false);
+  assert.equal(useCylindrical(renderer, 'cylindrical', 16 / 9), true);
+});
+
+test('WebGL 1 with half-float render targets uses perspective even when cylindrical mode is forced', () => {
+  const renderer = rendererWithHalfFloat(false);
+  assert.equal(useCylindrical(renderer, null, 4), false);
+  assert.equal(useCylindrical(renderer, 'cylindrical', 4), false);
+  assert.equal(useCylindrical(renderer, 'cylindrical', 16 / 9), false);
 });
 
 test('three cameras cover the cylinder without gaps while panning and looking up and down', () => {

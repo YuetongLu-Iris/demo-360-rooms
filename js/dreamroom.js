@@ -28,7 +28,6 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#d9dde3');
 const camera = new THREE.PerspectiveCamera(38, 4, .08, 3200); camera.rotation.order = 'YXZ';
 const projectionMode = new URLSearchParams(location.search).get('projection');
-const hasHDRTargets = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
 const drawingBuffer = new THREE.Vector2();
 let cylinder;
 let cylindrical;
@@ -681,7 +680,7 @@ function resize() {
   camera.aspect = aspect;
   camera.fov = aspect > 2.6 ? 35 : 58;
   camera.updateProjectionMatrix();
-  cylindrical = hasHDRTargets && useCylindrical(projectionMode, aspect);
+  cylindrical = useCylindrical(renderer, projectionMode, aspect);
   if (cylindrical && shown) {
     cylinder ??= new CylindricalProjection(renderer);
     renderer.getDrawingBufferSize(drawingBuffer);
