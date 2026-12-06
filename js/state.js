@@ -46,6 +46,7 @@ export function reduce(state, action, now = Date.now()) {
       let customNoteFields = noteFields;
       let customNoteScope = noteScope;
       let musicPrompt = state.musicPrompt ?? null;
+      let phase = 'choose';
       const separate = key => { customNoteFields = customNoteFields.filter(field => field !== key); };
       for (const p of prompts) {
         const value = action.selections?.[p.key];
@@ -62,6 +63,7 @@ export function reduce(state, action, now = Date.now()) {
         musicPrompt = null;
       } else if (action.type === 'clear-custom' && action.key === 'music') {
         musicPrompt = null;
+        phase = state.phase;
       } else if (action.type === 'custom' && action.key === 'note') {
         const spec = parseDreamPrompt(action.text);
         const cues = musicCues(spec.text);
@@ -74,6 +76,7 @@ export function reduce(state, action, now = Date.now()) {
             || !cues.voices.some(voice => voice.id === 'piano' || voice.id === 'rhodes')) });
         if (musicOnly) {
           musicPrompt = spec.text;
+          phase = state.phase;
         } else {
           const patch = promptPreferenceFields(spec, action.scope);
           const replacing = noteScope !== null && action.scope === noteScope;
@@ -95,7 +98,7 @@ export function reduce(state, action, now = Date.now()) {
       }
       if (!customNoteFields.length && !hasCustomExtras(parseDreamPrompt(custom.note))) custom.note = '';
       if (!custom.note) customNoteScope = null;
-      const updated = updateMusic({ ...state, phase: 'choose', selections: next, custom, customNoteFields, customNoteScope, musicPrompt }, now);
+      const updated = updateMusic({ ...state, phase, selections: next, custom, customNoteFields, customNoteScope, musicPrompt }, now);
       return preferredHouse(updated) === preferredHouse(state) ? updated : { ...updated, position: null };
     }
     case 'step': return { ...state, phase: 'choose', step: state.phase === 'reveal' ? prompts.length - 1 : Math.min(prompts.length - 1, Math.max(0, state.step + action.delta)) };

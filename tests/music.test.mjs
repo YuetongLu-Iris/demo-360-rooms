@@ -171,6 +171,17 @@ test('applying a palette keeps a standalone genre while adapting the arrangement
   assert.notEqual(updated.music.track.direction.mood.energy, bossa.music.track.direction.mood.energy);
 });
 
+test('applying and clearing a standalone soundtrack prompt keep the home revealed', () => {
+  const revealed = reduce(initialState(), { type: 'reveal' });
+  const playing = reduce(revealed, { type: 'music-play', seed: 1 });
+  const applied = reduce(playing, { type: 'custom', key: 'note', scope: 'tone', text: 'bossa nova' });
+  assert.equal(applied.phase, 'reveal');
+  assert.equal(applied.music.track.direction.id, 'bossa');
+  const cleared = reduce(applied, { type: 'clear-custom', key: 'music' });
+  assert.equal(cleared.phase, 'reveal');
+  assert.equal(cleared.music.track.direction.id, 'lofi');
+});
+
 test('regenerates a different melody, sharing a deterministic track across displays', () => {
   const state = initialState();
   const first = reduce(state, { type: 'music-regenerate', seed: 17 });
