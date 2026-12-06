@@ -1,3 +1,4 @@
+import { preferredHouse } from './custom.js';
 import { roomCenter } from './layout.js';
 import { houses, roomBounds } from './prompts.js';
 
@@ -17,8 +18,8 @@ function boundedPosition(house, { x, z }, fallback) {
   return { x: bound(x, width / 2 - CLEARANCE, fallback?.x), z: bound(z, depth / 2 - CLEARANCE, fallback?.z) };
 }
 
-export function cameraPosition(state, yaw, house = state.selections.house) {
-  if (state.position && house === state.selections.house) return boundedPosition(house, state.position);
+export function cameraPosition(state, yaw, house = preferredHouse(state)) {
+  if (state.position && house === preferredHouse(state)) return boundedPosition(house, state.position);
   return {
     x: roomCenter(house, state.room) + Math.sin(yaw) * .37,
     z: houses[house].depth * (state.room === 'living' ? .25 : .16) + Math.cos(yaw) * .43,

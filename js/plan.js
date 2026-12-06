@@ -1,5 +1,6 @@
-import { houses, option, roomBounds, rooms } from './prompts.js';
-import { layout } from './layout.js';
+import { interpretCustomPreferences, samePreferences, suiteLabel } from './custom.js';
+import { houses, roomBounds } from './prompts.js';
+import { customFeatures, generatedPlan, layout, petPositions } from './layout.js';
 import { angleDelta, cameraPosition, DOOR_HALF_WIDTH, followPosition } from './navigation.js';
 import { cameraInputKey, cameraYaw } from './state.js';
 import { CAMERA_POSE_TTL_MS, sessionNow, subscribe, subscribeCamera } from './sync.js';
@@ -7,6 +8,10 @@ import { CAMERA_POSE_TTL_MS, sessionNow, subscribe, subscribeCamera } from './sy
 const canvas = document.getElementById('plan');
 const ctx = canvas.getContext('2d');
 let state;
+let design;
+let floor;
+let features;
+let pets;
 let camera;
 let cameraExpiry;
 let fallbackTick;
@@ -29,13 +34,12 @@ function draw(time) {
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const { house, tone, city } = state.selections;
+  const { city: outside, tone, house: { id: house } } = design;
   const { width, depth, patio } = houses[house];
-  const [wall, wood, textile, accent] = option('tone', tone).colors;
-  const outside = option('city', city);
-  const s = Math.min(w / (width + 3), h / (depth + patio + 7));
+  const [wall, wood, textile, accent] = tone.colors;
+  const s = Math.min(w / (width + 3), h / (depth + patio + 7 + floor.extraDepth));
   const cx = w / 2;
-  const cy = h / 2 + patio * s * .5;
+  const cy = h / 2 + (patio - floor.extraDepth) * s * .5;
   const X = x => cx + x * s;
   const Z = z => cy + z * s;
   const box = (x, z, a, b, color) => {
@@ -56,8 +60,8 @@ function draw(time) {
   ctx.textBaseline = 'middle';
   ctx.font = `bold ${s * .63}px system-ui`;
   ctx.fillStyle = '#272e2b';
-  ctx.fillText(`${outside.label} · ${house === 'condo' ? 'Balcony' : 'Patio'}`, cx, Z(-depth / 2 - patio - .73));
-  for (const [key, label] of Object.entries(rooms)) {
+  ctx.fillText(`${outside.label} · ${house === 'condo' ? 'Balcony' : 'Patio'}`, cx, Z(-depth / 2 - patio - .73), width * s * .96);
+  for (const [key, label] of Object.entries(floor.main)) {
     const [left, right] = roomBounds(house, key);
     box(left, -depth / 2, right - left, depth, key === state.room ? wall : wood);
     if (key !== 'kitchen') box(left + .5, -depth * .24, right - left - 1, depth * .53, textile);
@@ -70,6 +74,7 @@ function draw(time) {
   }
   for (const f of layout(house)) {
     const { x, z, w: fw, d, type } = f;
+    if (type === 'bed' && (floor.main.bedroom === 'Flex Room' || floor.main.bedroom === 'Work Studio')) continue;
     if (type === 'plant') {
       ctx.fillStyle = '#627a55';
       ctx.beginPath();
@@ -85,6 +90,33 @@ function draw(time) {
   ctx.lineWidth = s * .18;
   ctx.strokeRect(X(-width / 2), Z(-depth / 2), width * s, depth * s);
   line(-width / 2, -depth / 2, width / 2, -depth / 2, '#649aaa', .16);
+  const icons = { bed: '▤', bath: '◒', desk: '▣', books: '▥', gym: '↔', piano: '♫', plants: '✿', pool: '≈', dining: '◉', fireplace: '♨', vinyl: '◉', espresso: '♨', aquarium: '≈', cinema: '▣' };
+  for (const room of floor.rooms) {
+    const { x, z, w: span, d, label, icon } = room;
+    box(x + .04, z, span - .08, d, wood);
+    box(x + .19, z + .18, span - .38, d - .36, wall);
+    const middle = x + span / 2;
+    line(x, z, middle - .36, z, accent, .12);
+    line(middle + .36, z, x + span, z, accent, .12);
+    line(middle - .36, z, middle - .36, z + .56, accent, .07);
+    ctx.fillStyle = '#342a25';
+    ctx.fillText(label, X(middle), Z(z + .73), (span - .4) * s);
+    box(middle - .67, z + 1.19, 1.34, 1.16, textile);
+    ctx.fillText(icons[icon], X(middle), Z(z + 1.79));
+  }
+  for (const feature of features) {
+    box(feature.x - feature.w / 2, feature.z - feature.d / 2, feature.w, feature.d, feature.id === 'pool' ? '#91c8d2' : accent);
+    ctx.fillStyle = '#fff9ea';
+    ctx.fillText(icons[feature.id], X(feature.x), Z(feature.z));
+  }
+  for (const pet of pets) {
+    ctx.fillStyle = '#fff6da';
+    ctx.beginPath();
+    ctx.arc(X(pet.x), Z(pet.z + (pet.id === 'cat' ? .34 : 0)), s * .32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#45312a';
+    ctx.fillText(pet.label[0], X(pet.x), Z(pet.z + (pet.id === 'cat' ? .34 : 0)), .46 * s);
+  }
   const live = !state.position && camera?.house === house && camera.room === state.room
     && camera.inputKey === cameraInputKey(state) && performance.now() - camera.received < CAMERA_POSE_TTL_MS;
   clearTimeout(fallbackTick);
@@ -121,8 +153,18 @@ function draw(time) {
 subscribe(next => {
   const previous = state;
   state = next;
-  if (previous?.selections.house !== state.selections.house) document.getElementById('plan-title').textContent = option('house', state.selections.house).label;
-  if (previous?.room !== state.room) document.getElementById('plan-label').textContent = `Wall camera · ${rooms[state.room]}`;
+  const changed = !samePreferences(previous, state);
+  if (changed) {
+    design = interpretCustomPreferences(state);
+    floor = generatedPlan(design.house.id, design.spec);
+    features = customFeatures(design.house.id, design.spec);
+    pets = petPositions(design.house.id, design.spec);
+    document.getElementById('plan-title').textContent = design.house.label;
+    canvas.ariaLabel = ['Live top-down plan and wall camera heading', design.city.label, ...Object.values(floor.main), ...floor.rooms.map(r => r.label)].join(' · ');
+  }
+  if (changed || previous?.room !== state.room) {
+    document.getElementById('plan-label').textContent = [`Wall camera · ${floor.main[state.room]}`, suiteLabel(design.spec)].filter(Boolean).join(' · ');
+  }
   schedule();
 });
 subscribeCamera(next => {

@@ -1,7 +1,8 @@
+import { EMPTY_CUSTOM, parseDreamPrompt, preferredHouse, sanitizePreference } from './custom.js';
 import { cameraPosition, roomForPosition, walk } from './navigation.js';
 import { option, prompts, rooms } from './prompts.js';
 export function initialState(now = Date.now()) {
-  return { phase: 'attract', step: 0, selections: Object.fromEntries(prompts.map(p => [p.key, p.options[0].id])), room: 'living', autoPan: true, fixedAngle: false, position: null, yaw: 0, pitch: 0, panStart: now };
+  return { phase: 'attract', step: 0, selections: Object.fromEntries(prompts.map(p => [p.key, p.options[0].id])), custom: { ...EMPTY_CUSTOM }, room: 'living', autoPan: true, fixedAngle: false, position: null, yaw: 0, pitch: 0, panStart: now };
 }
 export function cameraYaw(state, now) {
   return state.yaw + (state.autoPan && !state.fixedAngle ? Math.max(0, now - state.panStart) * .000055 : 0);
@@ -13,13 +14,30 @@ const boundPitch = value => Math.max(-.75, Math.min(.75, value));
 export function reduce(state, action, now = Date.now()) {
   switch (action.type) {
     case 'start': return { ...state, phase: 'choose', step: 0 };
-    case 'select': {
+    case 'select':
+    case 'custom': {
       const next = { ...state.selections };
+      const custom = { ...EMPTY_CUSTOM, ...state.custom };
       for (const p of prompts) {
         const value = action.selections?.[p.key];
-        if (option(p.key, value)) next[p.key] = value;
+        if (option(p.key, value)) {
+          next[p.key] = value;
+          custom[p.key] = '';
+        }
       }
-      return { ...state, phase: 'choose', selections: next, position: next.house === state.selections.house ? state.position : null };
+      if (action.type === 'custom' && Object.hasOwn(EMPTY_CUSTOM, action.key)) {
+        custom[action.key] = sanitizePreference(action.text);
+        if (action.key === 'note') {
+          Object.assign(custom, { house: '', city: '', tone: '' });
+          const spec = parseDreamPrompt(custom.note);
+          const categories = ['house', 'city', 'tone'].filter(key => spec[key]);
+          const features = spec.rooms.length || spec.props.length || spec.pets.length || spec.bedrooms !== null || spec.bathrooms !== null;
+          if (!features && ['house', 'city', 'tone'].includes(action.scope)
+            && (!categories.length || (categories.length === 1 && categories[0] === action.scope))) custom[action.scope] = custom.note;
+        }
+      }
+      const updated = { ...state, phase: 'choose', selections: next, custom };
+      return preferredHouse(updated) === preferredHouse(state) ? updated : { ...updated, position: null };
     }
     case 'step': return { ...state, phase: 'choose', step: state.phase === 'reveal' ? prompts.length - 1 : Math.min(prompts.length - 1, Math.max(0, state.step + action.delta)) };
     case 'reveal': return { ...state, phase: 'reveal', step: prompts.length - 1 };
@@ -32,7 +50,7 @@ export function reduce(state, action, now = Date.now()) {
     case 'navigate': {
       const heading = cameraYaw(state, now);
       const yaw = heading + (state.fixedAngle ? 0 : action.yaw);
-      const house = state.selections.house;
+      const house = preferredHouse(state);
       const position = walk(house, cameraPosition(state, heading), yaw, action.strafe, action.forward, action.dt);
       return {
         ...state, yaw, position, room: roomForPosition(house, position.x), panStart: now + 4000,

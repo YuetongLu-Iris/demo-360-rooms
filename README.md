@@ -1,5 +1,7 @@
 # demo-360-rooms
-Dream Home is a four-display experience for NODE Hackathon Track 3. Choose a house type, city, and color tone on the control panel and see the room, taste board, and floor plan update together.
+Dream Home is a four-display experience for NODE Hackathon Track 3. Use the cards for inspiration or type or say your own design on any step. Try “Work studio in Kyoto, 5 bedrooms, 5 bathrooms, warm sage, a dog and a piano” and watch the wall, taste board, and floor plan update together.
+
+The offline procedural generator recognizes room counts (up to 10 bedrooms and 10 bathrooms), room types, furniture, pets, places, materials, and colors. It keeps your original description and uses the closest scene and palette it can render. The floor plan can show more suites than the walkable 3D shell; the wall uses suite doors to suggest those additional rooms.
 
 ## Run on one laptop
 
