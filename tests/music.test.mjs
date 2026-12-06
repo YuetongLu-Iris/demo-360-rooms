@@ -152,6 +152,21 @@ test('the director reads individual custom fields as well as the shared note', (
   assert.ok(state.music.track.direction.mood.energy < 0);
 });
 
+test('ambiguous genre names match in musical context without taking over design phrases', () => {
+  const { selections } = initialState();
+  for (const [prompt, id] of [
+    ['play house', 'house'], ['music: pop', 'pop'], ['genre: country', 'folk'],
+    ['country-style music', 'folk'], ['put on some house', 'house'], ['a pop song', 'pop'],
+  ]) {
+    const direction = recommendMusic({ ...selections, prompt });
+    assert.equal(direction.id, id, prompt);
+    assert.match(direction.reason, /^Requested:/);
+  }
+  for (const prompt of ['a house in the country', 'a pop of color', 'a country-style kitchen']) {
+    assert.equal(recommendMusic({ ...selections, prompt }).id, 'lofi', prompt);
+  }
+});
+
 test('a sunset cue in a standalone genre request leaves the saved home and extras intact', () => {
   const describe = (state, text) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text });
   const home = describe(initialState(), 'a villa in Paris with 4 bedrooms and a dog');

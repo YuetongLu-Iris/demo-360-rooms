@@ -1,3 +1,10 @@
+const contextualGenre = (name, aliases) => new RegExp([
+  `\\b(?:${aliases})\\b`,
+  `^${name}$`,
+  `(?<=\\b(?:play|put on|listen to|music|song|genre|soundtrack|in the style of)[\\s:=]+(?:some\\s+)?)\\b${name}\\b`,
+  `\\b${name}(?=(?:[ -]+style)?\\s+(?:music|song|genre|soundtrack|track)s?\\b)`,
+].join('|'));
+
 const styles = [
   ['swing', 'Broadway Swing Jazz', /\b(?:broadway|swing|jazz(?:y)?|bebop)\b/],
   ['musette', 'Parisian Musette Waltz', /\b(?:musette|waltz)\b/],
@@ -9,10 +16,10 @@ const styles = [
   ['classical', 'Chamber Classical', /\b(?:classical|baroque|chamber music|sonata)\b/],
   ['cinematic', 'Cinematic Orchestra', /\b(?:cinematic|orchestr(?:a|al)|symphonic|film score|soundtrack score)\b/],
   ['ambient', 'Ambient Soundscape', /\b(?:ambient|drone music|new age|soundscape)\b/],
-  ['house', 'Deep House', /\b(?:deep house|progressive house|tech house|house music|edm|electro house)\b|^house$/],
+  ['house', 'Deep House', contextualGenre('house', 'deep house|progressive house|tech house|edm|electro house')],
   ['techno', 'Minimal Techno', /\b(?:techno|trance|industrial electronic)\b/],
   ['rock', 'Instrumental Rock', /\b(?:hard rock|indie rock|classic rock|rock(?: and roll)?(?! garden)|metal|punk|grunge)\b/],
-  ['folk', 'Acoustic Folk & Country', /\b(?:folk|country music|bluegrass|americana|folk rock|country western)\b|^country$/],
+  ['folk', 'Acoustic Folk & Country', contextualGenre('country', 'folk|bluegrass|americana|folk rock|country western')],
   ['reggae', 'Roots Reggae', /\b(?:reggae|rocksteady|ska|dub reggae)\b/],
   ['salsa', 'Latin Salsa', /\b(?:salsa|mambo|latin jazz|latin(?: music)?|tropical latin)\b/],
   ['hip_hop', 'Hip-Hop Beats', /\b(?:hip[ -]hop|boom bap|rap|trap beats?)\b/],
@@ -25,7 +32,7 @@ const styles = [
   ['flamenco', 'Flamenco Guitar', /\b(?:flamenco|rumba flamenca)\b/],
   ['celtic', 'Celtic Jig', /\b(?:celtic|irish jig|folk jig|scottish reel)\b/],
   ['maqam', 'Middle Eastern Modal', /\b(?:middle[ -]eastern|arabic music|maqam|oud music)\b/],
-  ['pop', 'Melodic Pop', /\b(?:indie pop|dream pop|pop music)\b|^pop$/],
+  ['pop', 'Melodic Pop', contextualGenre('pop', 'indie pop|dream pop')],
 ];
 
 const locations = [
