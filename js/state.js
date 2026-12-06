@@ -172,7 +172,12 @@ export function reduce(state, action, now = Date.now()) {
       return { ...state, aura: text, auraQ: options.length || kind ? { kind, step: Number(action.step) || 0, options, chosen: null } : null };
     }
     case 'aura-pick': return state.auraQ ? { ...state, auraQ: { ...state.auraQ, chosen: String(action.id ?? '').slice(0, 40) || null } } : state;
-    case 'reset': return initialState(now);
+    case 'reset': {
+      const next = initialState(now);
+      return action.keepWelcomeMusic && state.phase === 'attract' && state.music?.playing
+        ? { ...next, music: state.music, musicPrompt: state.musicPrompt }
+        : next;
+    }
     default: return state;
   }
 }

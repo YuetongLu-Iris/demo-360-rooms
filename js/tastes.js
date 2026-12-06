@@ -1127,7 +1127,7 @@ body.tz-aura-panel .masthead > div:first-child { visibility: hidden; } /* brand 
   let starting = false;
   const startJourney = () => {
     stop(); starting = true;
-    dispatch({ type: 'reset' }); dispatch({ type: 'start' });
+    dispatch({ type: 'reset', keepWelcomeMusic: true }); dispatch({ type: 'start' });
     starting = false;
     stepNo = 0; journey();
   };

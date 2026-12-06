@@ -28,6 +28,18 @@ test('starts from an older snapshot and changes the soundtrack for each preset w
   assert.deepEqual(reduce(started, { type: 'reset' }).music, music);
 });
 
+test('Begin preserves the welcome soundtrack and playback position but restarting a journey does not', () => {
+  const welcome = reduce(initialState(0), { type: 'custom', key: 'note', scope: 'city', text: 'play jazz' }, 50);
+  const playing = reduce(welcome, { type: 'music-play', seed: 7 }, 100);
+  const resetForBegin = { type: 'reset', keepWelcomeMusic: true };
+  const began = reduce(reduce(playing, resetForBegin, 200), { type: 'start' }, 200);
+  assert.equal(began.phase, 'choose');
+  assert.strictEqual(began.music, playing.music);
+  assert.equal(began.musicPrompt, 'play jazz');
+  assert.deepEqual(reduce(began, resetForBegin, 300), initialState(300));
+  assert.deepEqual(reduce(playing, { type: 'reset' }, 300), initialState(300));
+});
+
 test('uses recognized custom design settings but does not restart for furniture-only changes', () => {
   const started = reduce(initialState(), { type: 'music-play', seed: 1 }, 100);
   const describe = (state, text, now) => reduce(state, { type: 'custom', key: 'note', scope: 'house', text }, now);
