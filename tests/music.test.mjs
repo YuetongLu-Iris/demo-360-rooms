@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recommendMusic } from '../js/music-director.js';
-import { generateMusic, patches } from '../js/music.js';
+import { generateMusic, melodyModelDegree, patches } from '../js/music.js';
 import { prompts } from '../js/prompts.js';
 import { initialState, reduce } from '../js/state.js';
 
@@ -196,4 +196,9 @@ test('regenerates a different melody, sharing a deterministic track across displ
   assert.ok(melody(fresh).length > 0);
   assert.notDeepEqual(melody(original), melody(fresh));
   assert.deepEqual(fresh, generateMusic(JSON.parse(JSON.stringify(regenerated.music.track))));
+});
+
+test('melody model chord conditioning uses trained scale degrees, not bar positions', () => {
+  assert.deepEqual([0, 5, 7, 9].map(melodyModelDegree), [0, 3, 4, 5]);
+  assert.deepEqual([2, 4].map(melodyModelDegree), [undefined, undefined]);
 });

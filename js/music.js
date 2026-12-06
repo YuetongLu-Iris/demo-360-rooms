@@ -65,6 +65,8 @@ function predict(previous, beat, chord, random) {
   return weights.findIndex(weight => (sample -= weight) < 0);
 }
 
+export const melodyModelDegree = root => ({ 0: 0, 5: 3, 7: 4, 9: 5 }[root]);
+
 export function generateMusic({ seed, selections, direction = recommendMusic(selections) }) {
   const { id, mood, instrument, blend, accent } = direction;
   const style = styles[id] ?? styles.lofi;
@@ -87,6 +89,7 @@ export function generateMusic({ seed, selections, direction = recommendMusic(sel
   const motif = melody.map(() => Math.floor(random() * 7));
   for (let bar = 0; bar < 8; bar++) {
     const [root, chord] = progression[bar % progression.length];
+    const modelDegree = neural ? melodyModelDegree(root) : undefined;
     const [nextRoot] = progression[(bar + 1) % progression.length];
     const start = bar * meter;
     const low = tonic - 24 + root;
@@ -106,7 +109,9 @@ export function generateMusic({ seed, selections, direction = recommendMusic(sel
       for (const interval of chord.slice(1, 4)) add(start, tonic + root + interval - 12, meter, .026, 'strings', 'pad');
     }
     for (const [i, offset] of melody.entries()) {
-      const degree = neural ? predict(previous, Math.floor(offset), bar % 4, random) : motif[i] + (bar % 4 === 3 ? 1 : 0);
+      const degree = modelDegree === undefined
+        ? motif[i] + (bar % 4 === 3 ? 1 : 0)
+        : predict(previous, Math.floor(offset), modelDegree, random);
       previous = Math.max(0, degree);
       if ((degree === 7 || (mood.energy < 0 && i % 2 === 1)) && i > 0) continue;
       const intervals = style.scale && i % 2 ? style.scale : chord;
