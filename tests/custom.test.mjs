@@ -8,6 +8,42 @@ import { interpretTranscript } from '../js/voice.js';
 
 const apply = (text, scope = 'house', state = initialState()) => reduce(state, { type: 'custom', key: 'note', text, scope });
 
+test('0001: choosing a city preset overrides a mixed prompt without removing its house or furniture', () => {
+  const mixed = apply('A villa in Kyoto with a piano');
+  assert.equal(interpretCustomPreferences(mixed).city.scene, 'temple');
+  const preset = reduce(mixed, { type: 'select', selections: { city: 'new_york' } });
+  for (const state of [preset, JSON.parse(JSON.stringify(preset))]) {
+    const design = interpretCustomPreferences(state);
+    assert.equal(design.city.id, 'new_york');
+    assert.equal(design.city.label, 'New York');
+    assert.equal(design.city.scene, undefined);
+    assert.equal(design.spec.city, '');
+    assert.equal(design.house.id, 'mansion');
+    assert.deepEqual(design.spec.props.map(prop => prop.id), ['piano']);
+  }
+  const legacy = { ...mixed, custom: { house: '', city: '', tone: '', note: mixed.custom.note } };
+  delete legacy.customNoteFields;
+  assert.equal(interpretCustomPreferences(legacy).city.scene, 'temple');
+  assert.equal(interpretCustomPreferences(reduce(legacy, { type: 'select', selections: { city: 'new_york' } })).city.id, 'new_york');
+  assert.equal(interpretCustomPreferences(reduce(mixed, { type: 'select', selections: { house: 'condo' } })).house.id, 'condo');
+});
+
+test('0002: scoped custom answers merge and preserve the earlier scenery and layout', () => {
+  const city = apply('Kyoto', 'city');
+  const tone = apply('lavender and birch', 'tone', city);
+  assert.equal(tone.custom.city, 'Kyoto');
+  assert.equal(tone.custom.tone, 'lavender and birch');
+  assert.equal(interpretCustomPreferences(tone).city.scene, 'temple');
+  const mixed = apply('A villa in Kyoto with a piano');
+  const newTone = apply('lavender and birch', 'tone', mixed);
+  assert.equal(newTone.custom.note, mixed.custom.note);
+  assert.equal(interpretCustomPreferences(newTone).tone.label, 'lavender and birch');
+  assert.deepEqual(interpretCustomPreferences(newTone).spec.props.map(prop => prop.id), ['piano']);
+  const cleared = reduce(newTone, { type: 'clear-custom', key: 'note' });
+  assert.equal(cleared.custom.tone, 'lavender and birch');
+  assert.equal(cleared.custom.city, '');
+});
+
 test('one sentence can mix a work studio, room counts, arbitrary towns, colors, furniture, and pets', () => {
   const text = 'Work studio in Saint-Rémy, 5 bedrooms, five bathrooms, warm sage, a dog and a piano';
   const spec = parseDreamPrompt(text);

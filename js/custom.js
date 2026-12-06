@@ -2,13 +2,15 @@ import { option, prompts } from './prompts.js';
 
 export const CUSTOM_LIMIT = 120;
 export const EMPTY_CUSTOM = Object.freeze({ house: '', city: '', tone: '', note: '' });
+const fields = ['house', 'city', 'tone'];
 export const sanitizePreference = text => typeof text === 'string'
   ? Array.from(text.replace(/\s+/gu, ' ').replace(/\p{Cc}/gu, '').trim()).slice(0, CUSTOM_LIMIT).join('').trimEnd()
   : '';
 
 export function samePreferences(a, b) {
   return Boolean(a && b && prompts.every(({ key }) => a.selections[key] === b.selections[key])
-    && Object.keys(EMPTY_CUSTOM).every(key => (a.custom?.[key] ?? '') === (b.custom?.[key] ?? '')));
+    && Object.keys(EMPTY_CUSTOM).every(key => (a.custom?.[key] ?? '') === (b.custom?.[key] ?? ''))
+    && JSON.stringify(a.customNoteFields) === JSON.stringify(b.customNoteFields));
 }
 
 const shells = [
@@ -18,7 +20,7 @@ const shells = [
   [/\b(?:cabin|cottage|cozy|botanical|plants?|single family)\b/i, 'single_family'],
 ];
 export function preferredHouse(state) {
-  const wording = state.custom?.house || state.custom?.note || '';
+  const wording = state.custom?.house || (state.customNoteFields ? '' : parseDreamPrompt(state.custom?.note).house);
   return shells.find(([pattern]) => pattern.test(wording))?.[1] ?? state.selections.house;
 }
 
@@ -112,6 +114,26 @@ export function parseDreamPrompt(value) {
   return { text, house, city, tone, bedrooms, bathrooms, rooms, props, pets: collect(pets, description) };
 }
 
+export const hasCustomExtras = spec => Boolean(spec.rooms.length || spec.props.length || spec.pets.length
+  || spec.bedrooms !== null || spec.bathrooms !== null);
+
+export function promptPreferenceFields(spec, scope) {
+  const values = Object.fromEntries(fields.filter(key => spec[key]).map(key => [key, spec[key]]));
+  const keys = Object.keys(values);
+  if (!hasCustomExtras(spec) && fields.includes(scope) && (!keys.length || (keys.length === 1 && keys[0] === scope))) {
+    values[scope] = spec.text;
+  }
+  return values;
+}
+
+export function savedCustomPreferences(state) {
+  const custom = { ...EMPTY_CUSTOM, ...state.custom };
+  if (state.customNoteFields) return { custom, noteFields: state.customNoteFields };
+  const parsed = promptPreferenceFields(parseDreamPrompt(custom.note));
+  for (const key of fields) custom[key] ||= parsed[key] ?? '';
+  return { custom, noteFields: fields.filter(key => custom[key]) };
+}
+
 export function suiteLabel({ bedrooms, bathrooms }) {
   return [bedrooms !== null && `${bedrooms} Bed`, bathrooms !== null && `${bathrooms} Bath`].filter(Boolean).join(' · ');
 }
@@ -159,11 +181,12 @@ function customPalette(base, words, fallbackWords) {
 }
 
 export function interpretCustomPreferences(state) {
-  const { selections, custom } = state;
+  const { selections } = state;
+  const { custom } = savedCustomPreferences(state);
   const spec = parseDreamPrompt(custom?.note);
-  const house = sanitizePreference(custom?.house) || spec.house;
-  const city = sanitizePreference(custom?.city) || spec.city;
-  const tone = sanitizePreference(custom?.tone) || spec.tone;
+  const house = sanitizePreference(custom.house);
+  const city = sanitizePreference(custom.city);
+  const tone = sanitizePreference(custom.tone);
   const note = spec.text;
   const houseBase = option('house', preferredHouse(state));
   const cityBase = option('city', selections.city);
@@ -173,7 +196,7 @@ export function interpretCustomPreferences(state) {
   const [, scene, sky, ground, light] = views.find(([pattern]) => pattern.test(city)) ?? [];
   const fallback = [!shells.some(([pattern]) => pattern.test(house)) && house, !scene && !existingCity && city, note].filter(Boolean).join(' ');
   return {
-    spec, note,
+    spec: { ...spec, house, city, tone }, note,
     house: { ...houseBase, label: house || houseBase.label, custom: Boolean(house), botanical: /\b(?:botanical|plants?|tree\s?house|garden)\b/i.test(house + ' ' + note) },
     city: { ...(existingCity ?? cityBase), label: city || cityBase.label, custom: Boolean(city),
       ...(scene ? { scene, sky, ground, light, note: viewNotes[scene] } : city && !existingCity ? { note: 'A procedural backdrop for your chosen view.' } : {}) },
