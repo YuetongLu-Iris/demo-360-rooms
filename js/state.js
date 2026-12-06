@@ -6,6 +6,9 @@ import { matchTranscript } from './voice.js';
 export function initialState(now = Date.now()) {
   return { phase: 'attract', step: 0, selections: Object.fromEntries(prompts.map(p => [p.key, p.options[0].id])), custom: { ...EMPTY_CUSTOM }, customNoteFields: [], room: 'living', autoPan: true, fixedAngle: false, position: null, yaw: 0, pitch: 0, panStart: now, music: { playing: false, track: null } };
 }
+export function playingTurntablePreview(state) {
+  return state.story?.playing ? state.tastes?.song?.preview : undefined;
+}
 export function cameraYaw(state, now) {
   return state.yaw + (state.autoPan && !state.fixedAngle ? Math.max(0, now - state.panStart) * .000055 : 0);
 }

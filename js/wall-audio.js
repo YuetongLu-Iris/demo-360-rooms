@@ -1,4 +1,5 @@
 import { generateMusic, patches } from './music.js';
+import { playingTurntablePreview } from './state.js';
 import { sessionNow, subscribe } from './sync.js';
 
 const enable = document.getElementById(window.parent === window ? 'enable-music' : 'preview-enable-music');
@@ -146,7 +147,7 @@ if (enable) {
   enable.addEventListener('click', enableAudio);
   subscribe(state => {
     const track = state.music?.track;
-    requested = state.music?.playing && track ? {
+    requested = state.music?.playing && track && !playingTurntablePreview(state) ? {
       ...track, key: JSON.stringify(track), startedAt: state.music.startedAt,
     } : null;
     update();

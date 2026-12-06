@@ -2,6 +2,7 @@ import { installControls } from './controls.js';
 import { CUSTOM_LIMIT, interpretCustomPreferences, promptTags, samePreferences, sanitizePreference, savedCustomPreferences } from './custom.js';
 import { recommendMusic } from './music-director.js';
 import { option, prompts, rooms } from './prompts.js';
+import { playingTurntablePreview } from './state.js';
 import { dispatch, subscribe } from './sync.js';
 import { createVoice } from './voice.js';
 import { enableAudio } from './wall-audio.js';
@@ -148,10 +149,13 @@ subscribe(next => {
   if (!previous || previous.music?.playing !== state.music?.playing) {
     $('music-toggle').textContent = state.music?.playing ? 'Stop Music' : 'Start Music';
   }
-  if (!previous || previous.music?.track !== state.music?.track || previous.music?.playing !== state.music?.playing) {
+  const turntablePlaying = Boolean(playingTurntablePreview(state));
+  if (!previous || previous.music?.track !== state.music?.track || previous.music?.playing !== state.music?.playing
+    || Boolean(playingTurntablePreview(previous)) !== turntablePlaying) {
     const track = state.music?.track;
     const direction = track && (track.direction ?? recommendMusic(track.selections));
-    const status = direction ? `${state.music.playing ? 'Now playing' : 'Ready to play'}: ${direction.name} — ${direction.reason}` : '';
+    const label = !state.music?.playing ? 'Ready to play' : turntablePlaying ? 'Paused for the turntable' : 'Now playing';
+    const status = direction ? `${label}: ${direction.name} — ${direction.reason}` : '';
     if ($('music-status').textContent !== status) $('music-status').textContent = status;
   }
   if (!previous || previous.fixedAngle !== state.fixedAngle) updateControls(state);

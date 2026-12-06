@@ -5,7 +5,7 @@ import { option, prompts } from './prompts.js';
 import { dispatch, subscribe } from './sync.js';
 import { interpretTranscript } from './voice.js';
 import { sanitizePreference } from './custom.js';
-import { cameraYaw } from './state.js';
+import { cameraYaw, playingTurntablePreview } from './state.js';
 
 const page = document.body.classList.contains('wall-page') ? 'wall'
   : document.body.classList.contains('panel-page') ? 'panel'
@@ -373,8 +373,8 @@ if (page === 'wall') {
       song.replaceChildren(tag, disc);
     });
     // the song plays once the visitor puts the record on the turntable; it fades down for movie night
-    const playing = t.song?.preview && s.story?.playing && !s.music?.playing;
-    if (playing) { if (audio.dataset.src !== t.song.preview) { audio.dataset.src = t.song.preview; audio.src = t.song.preview; } if (audio.paused) audio.play().catch(() => {}); }
+    const preview = playingTurntablePreview(s);
+    if (preview) { if (audio.dataset.src !== preview) { audio.dataset.src = preview; audio.src = preview; } if (audio.paused) audio.play().catch(() => {}); }
     else if (!audio.paused) audio.pause();
     audio.volume = s.story?.movie ? .12 : .5;
     const w = t.word?.q || '';
